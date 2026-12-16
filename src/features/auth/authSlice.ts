@@ -31,8 +31,23 @@ export const selectAuthInitialised = (state: RootState) =>
 
 /** Keeps the store in sync with Supabase auth. Returns an unsubscribe function. */
 export function listenToAuth(dispatch: AppDispatch): () => void {
-  supabase.auth.getSession().then(({ data }) => {
-    dispatch(sessionChanged(data.session));
+  supabase.auth.getSession().then(async ({ data }) => {
+    const session = data.session;
+    if (session) {
+      // A stored session can outlive its user, e.g. after `npm run db:reset`
+      // locally or if the account is deleted. Check with the server and sign
+      // out if the user no longer exists, instead of failing later.
+      const { error } = await supabase.auth.getUser();
+      if (
+        error &&
+        (error.status === 401 || error.status === 403 || error.status === 404)
+      ) {
+        await supabase.auth.signOut({ scope: 'local' });
+        dispatch(sessionChanged(null));
+        return;
+      }
+    }
+    dispatch(sessionChanged(session));
   });
   const { data } = supabase.auth.onAuthStateChange((_event, session) => {
     dispatch(sessionChanged(session));
