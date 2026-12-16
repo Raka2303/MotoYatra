@@ -1,39 +1,42 @@
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button } from '@/components/Button';
+import { Badge, SegmentedTabs, StatTile } from '@/components/Controls';
+import { toIsoDate } from '@/components/DateField';
+import { Screen } from '@/components/Screen';
 import { selectUser } from '@/features/auth/authSlice';
-import type { TripStatus } from '@/lib/database.types';
 import { formatTripDates } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import {
+  bookedCount,
+  organiserStats,
   pendingCount,
+  tripTab,
   useMyOrganiser,
   useOrganisedTrips,
   type OrganisedTrip,
+  type TripTab,
 } from './api';
 
-const STATUS: Record<TripStatus, string> = {
-  draft: 'Draft',
-  published: 'Open for booking',
-  full: 'Full',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
+const EMPTY: Record<TripTab, string> = {
+  live: 'No live trips. Create one, or publish a draft.',
+  drafts: 'No drafts. Trips you save without publishing show up here.',
+  past: 'Trips you have run will show up here.',
 };
 
+/** Organiser home: their trips, split into Live, Drafts and Past. */
 export function OrganiseScreen() {
-  const insets = useSafeAreaInsets();
   const navigation =
     useNavigation<NativeStackNavigationProp<SignedInStackParamList>>();
   const userId = useAppSelector(selectUser)?.id ?? '';
@@ -44,12 +47,24 @@ export function OrganiseScreen() {
     refetch,
     isRefetching,
   } = useOrganisedTrips(userId);
-  const waiting = trips.reduce((sum, t) => sum + pendingCount(t), 0);
+  const [tab, setTab] = useState<TripTab>('live');
+  const today = toIsoDate(new Date());
+  const stats = organiserStats(trips, today);
+  const shown = trips.filter(t => tripTab(t, today) === tab);
+  const count = (t: TripTab) =>
+    trips.filter(x => tripTab(x, today) === t).length;
+
+  const open = (trip: OrganisedTrip) =>
+    trip.status === 'draft'
+      ? navigation.navigate('TripForm', { tripId: trip.id })
+      : navigation.navigate('ManageTrip', {
+          tripId: trip.id,
+          title: trip.title,
+        });
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
+    <Screen
+      edges={['top']}
       refreshControl={
         <RefreshControl
           refreshing={isRefetching}
@@ -59,158 +74,177 @@ export function OrganiseScreen() {
           tintColor={colors.primary}
         />
       }
+      footer={
+        <Button
+          title="Create trip"
+          onPress={() => navigation.navigate('TripForm')}
+        />
+      }
     >
-      <View style={styles.titleBlock}>
-        <Text style={typography.caption}>{organiser?.display_name}</Text>
-        <Text style={typography.title} accessibilityRole="header">
-          Organise
-        </Text>
+      <Text style={typography.caption}>
+        {organiser?.display_name ?? 'Organiser'}
+      </Text>
+      <Text style={[typography.title, styles.title]} accessibilityRole="header">
+        Your trips
+      </Text>
+
+      <View style={styles.stats}>
+        <StatTile value={String(stats.liveTrips)} label="Live trips" />
+        <StatTile value={String(stats.seatsBooked)} label="Seats booked" />
+        <StatTile value={String(stats.newRequests)} label="New requests" />
       </View>
 
       {organiser && organiser.kyc_status !== 'approved' ? (
         <View style={styles.notice}>
           <Text style={typography.bodyStrong}>
             {organiser.kyc_status === 'rejected'
-              ? 'Verification not approved'
-              : 'Verification pending'}
+              ? 'Verification was not approved'
+              : 'Verification in progress'}
           </Text>
           <Text style={typography.caption}>
-            We check every organiser before their trips go live. You can prepare
-            trips as drafts meanwhile.
+            We check every organiser (PAN, bank account and GST if registered)
+            before their first trip goes live. Meanwhile you can create trips
+            and save them as drafts.
           </Text>
         </View>
       ) : null}
 
-      {waiting > 0 ? (
-        <Text style={typography.heading}>
-          {waiting} {waiting === 1 ? 'request' : 'requests'} waiting for you
-        </Text>
-      ) : null}
+      <SegmentedTabs
+        tabs={[
+          { value: 'live', label: `Live (${count('live')})` },
+          { value: 'drafts', label: `Drafts (${count('drafts')})` },
+          { value: 'past', label: `Past (${count('past')})` },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
 
-      {isLoading ? (
-        <ActivityIndicator color={colors.primary} />
-      ) : trips.length ? (
-        trips.map(trip => (
-          <OrganisedTripCard
+      <View style={styles.list}>
+        {isLoading ? <ActivityIndicator color={colors.primary} /> : null}
+        {!isLoading && !shown.length ? (
+          <Text style={[typography.caption, styles.empty]}>{EMPTY[tab]}</Text>
+        ) : null}
+        {shown.map(trip => (
+          <OrganiserTripCard
             key={trip.id}
             trip={trip}
-            onPress={() =>
-              navigation.navigate('TripRequests', {
-                tripId: trip.id,
-                title: trip.title,
-              })
-            }
+            tab={tab}
+            onPress={() => open(trip)}
           />
-        ))
-      ) : (
-        <View style={styles.empty}>
-          <Text style={typography.bodyStrong}>No trips yet</Text>
-          <Text style={typography.caption}>
-            Creating trips from the app is coming next.
-          </Text>
-        </View>
-      )}
-    </ScrollView>
+        ))}
+      </View>
+    </Screen>
   );
 }
 
-function OrganisedTripCard({
+const BADGE: Record<TripTab, { label: string; tone: 'live' | 'muted' }> = {
+  live: { label: 'Live', tone: 'live' },
+  drafts: { label: 'Draft', tone: 'muted' },
+  past: { label: 'Completed', tone: 'muted' },
+};
+
+export function OrganiserTripCard({
   trip,
+  tab,
   onPress,
 }: {
   trip: OrganisedTrip;
+  tab: TripTab;
   onPress: () => void;
 }) {
+  const booked = bookedCount(trip);
   const pending = pendingCount(trip);
-  const filled = trip.seats - trip.seats_left;
+  const pct = Math.min(
+    100,
+    Math.round((booked / Math.max(trip.seats, 1)) * 100),
+  );
+  const badge =
+    trip.status === 'cancelled'
+      ? { label: 'Cancelled', tone: 'muted' as const }
+      : trip.status === 'full' && tab === 'live'
+      ? { label: 'Bookings closed', tone: 'muted' as const }
+      : BADGE[tab];
+  const detail =
+    tab === 'drafts'
+      ? 'Not published'
+      : `${booked} of ${trip.seats} seats filled`;
+  const side =
+    tab === 'live'
+      ? pending
+        ? `${pending} request${pending === 1 ? '' : 's'}`
+        : 'No requests'
+      : null;
+
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${trip.title}. ${pending} requests waiting. ${filled} of ${trip.seats} seats filled.`}
+      accessibilityLabel={`${trip.title}, ${badge.label}, ${detail}`}
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
       <View style={styles.cardTop}>
-        <Text style={styles.status}>{STATUS[trip.status]}</Text>
-        {pending ? <Text style={styles.pending}>{pending} waiting</Text> : null}
+        <Badge label={badge.label} tone={badge.tone} />
+        <Text style={typography.caption}>
+          {formatTripDates(trip.start_date, trip.end_date)}
+        </Text>
       </View>
       <Text style={styles.cardTitle}>{trip.title}</Text>
-      <Text style={typography.caption}>
-        {formatTripDates(trip.start_date, trip.end_date)} · {filled} of{' '}
-        {trip.seats} seats filled
-      </Text>
-      <View style={styles.bar}>
-        <View
-          style={[
-            styles.barFill,
-            { width: `${Math.min(100, (filled / trip.seats) * 100)}%` },
-          ]}
-        />
+      <View style={styles.cardTop}>
+        <Text style={typography.caption}>{detail}</Text>
+        {side ? (
+          <Text style={[styles.side, pending > 0 && styles.sideActive]}>
+            {side}
+          </Text>
+        ) : null}
       </View>
+      {tab !== 'drafts' ? (
+        <View style={styles.bar}>
+          <View style={[styles.barFill, { width: `${pct}%` }]} />
+        </View>
+      ) : null}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  content: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
-    gap: 14,
-  },
-  titleBlock: { gap: 2 },
+  title: { marginTop: 2, marginBottom: spacing.md },
+  stats: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   notice: {
     backgroundColor: colors.primaryTint,
-    borderRadius: radius.lg,
-    padding: spacing.md,
+    borderRadius: radius.md,
+    padding: 14,
     gap: 4,
+    marginBottom: spacing.md,
   },
+  list: { gap: 12, marginTop: spacing.md },
+  empty: { textAlign: 'center', paddingVertical: spacing.lg },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    padding: 18,
-    gap: 6,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: 8,
     borderWidth: 1,
     borderColor: colors.borderSoft,
   },
-  pressed: { opacity: 0.85 },
+  pressed: { opacity: 0.8 },
   cardTop: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
-  },
-  status: { fontSize: 13, fontFamily: fonts.semibold, color: colors.textMuted },
-  pending: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: radius.pill,
-    overflow: 'hidden',
-    backgroundColor: colors.primary,
-    color: colors.primaryText,
-    fontSize: 12,
-    fontFamily: fonts.semibold,
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
   cardTitle: {
-    fontFamily: fonts.headingBold,
-    fontSize: 20,
+    fontFamily: fonts.headingSemibold,
+    fontSize: 18,
     color: colors.text,
   },
+  side: { fontFamily: fonts.medium, fontSize: 13, color: colors.textMuted },
+  sideActive: { color: colors.primaryDark, fontFamily: fonts.semibold },
   bar: {
-    height: 8,
-    borderRadius: 4,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: colors.divider,
-    marginTop: 6,
     overflow: 'hidden',
   },
-  barFill: { height: 8, borderRadius: 4, backgroundColor: '#0F766E' },
-  empty: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    padding: 18,
-    gap: 6,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#C9C3D6',
-  },
+  barFill: { height: 6, borderRadius: 3, backgroundColor: colors.primary },
 });

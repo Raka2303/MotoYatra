@@ -24,21 +24,23 @@ Put the `API URL` and `anon key` from `npm run db:start` into `.env.dev`. On an 
 
 **Signing in locally:** no SMS is sent. Every test number uses the code `123456` (set in `supabase/config.jsonc`):
 
-| Number                          | Who                                                                     |
-| ------------------------------- | ----------------------------------------------------------------------- |
-| `99999 00001`, `99999 00002`    | New riders (try sign-up and profile setup)                              |
-| `99999 00009`                   | Demo Organiser, runs the sample trips, with requests to review on Spiti |
-| `99999 00003`, `00004`, `00005` | Priya, Vikram, Ananya: riders who asked to join Spiti                   |
+| Number                          | Who                                                                 |
+| ------------------------------- | ------------------------------------------------------------------- |
+| `99999 00001`, `99999 00002`    | New users: try sign-up, pick rider or organiser                     |
+| `99999 00009`                   | Demo Organiser (verified), runs the sample trips, requests on Spiti |
+| `99999 00003`, `00004`, `00005` | Priya, Vikram, Ananya: riders who asked to join Spiti               |
+
+**Rider and organiser modes:** at sign-up each user picks "I want to ride" or "I organise trips", and can switch from their profile. Riders get Discover, My trips and Profile. Organisers get Trips (Live, Drafts, Past), Payouts and an organiser Profile, and can create, edit and manage trips. New organisers start unverified: they can save drafts but not publish. To approve one locally, open Studio (http://127.0.0.1:54323), table `organisers`, and set `kyc_status` to `approved`.
 
 ## Project layout
 
 ```
 src/
-  components/      shared UI (Button, TextField, Screen)
+  components/      shared UI (Button, TextField, Screen, DateField, chips, tabs, stepper)
   features/
     auth/          phone OTP sign-in
     profile/       profile screen, profile setup and edit
-    organiser/     become an organiser, Organise tab, approve join requests
+    organiser/     organiser app: trips home, create/edit trip, manage trip, payouts, profile
     trips/         Discover (search, region filters, trip cards) and My trips
   lib/             Supabase client, env, formatting, types
   navigation/      auth gate → profile setup → main tabs

@@ -7,7 +7,7 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { signOut } from '@/features/auth/api';
 import { selectUser } from '@/features/auth/authSlice';
-import { useMyOrganiser } from '@/features/organiser/api';
+import { useSwitchMode } from '@/features/organiser/api';
 import { splitMyTrips, useMyTrips } from '@/features/trips/myTripsApi';
 import { initials } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
@@ -22,7 +22,7 @@ export function ProfileScreen() {
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data: profile } = useMyProfile(userId);
   const { data: myTrips = [] } = useMyTrips(userId);
-  const { data: organiser } = useMyOrganiser(userId);
+  const switchMode = useSwitchMode(userId);
 
   if (!profile) {
     return null;
@@ -44,24 +44,29 @@ export function ProfileScreen() {
 
   return (
     <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
+      style={profileStyles.screen}
+      contentContainerStyle={[
+        profileStyles.content,
+        { paddingTop: insets.top + 12 },
+      ]}
     >
       <Text style={typography.title} accessibilityRole="header">
         Profile
       </Text>
 
-      <View style={styles.hero}>
-        <View style={styles.heroTop}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials(profile.name)}</Text>
+      <View style={profileStyles.hero}>
+        <View style={profileStyles.heroTop}>
+          <View style={profileStyles.avatar}>
+            <Text style={profileStyles.avatarText}>
+              {initials(profile.name)}
+            </Text>
           </View>
-          <View style={styles.heroText}>
-            <Text style={styles.heroName}>{profile.name}</Text>
-            <Text style={styles.heroSub}>{subtitle}</Text>
+          <View style={profileStyles.heroText}>
+            <Text style={profileStyles.heroName}>{profile.name}</Text>
+            <Text style={profileStyles.heroSub}>{subtitle}</Text>
           </View>
         </View>
-        <View style={styles.stats}>
+        <View style={profileStyles.stats}>
           <Stat value={String(Math.max(ridden, 0))} label="Trips ridden" />
           <Stat value={String(upcoming.length)} label="Upcoming" />
           <Stat
@@ -71,8 +76,8 @@ export function ProfileScreen() {
         </View>
       </View>
 
-      <View style={styles.bikeCard}>
-        <View style={styles.bikeIcon}>
+      <View style={profileStyles.bikeCard}>
+        <View style={profileStyles.bikeIcon}>
           <Icon
             name="motorcycle"
             size={26}
@@ -80,7 +85,7 @@ export function ProfileScreen() {
             strokeWidth={1.8}
           />
         </View>
-        <View style={styles.bikeText}>
+        <View style={profileStyles.bikeText}>
           <Text style={typography.label}>My motorcycle</Text>
           <Text style={typography.bodyStrong}>{bike || 'Add your bike'}</Text>
           {profile.bike_cc ? (
@@ -91,13 +96,13 @@ export function ProfileScreen() {
           accessibilityRole="button"
           accessibilityLabel="Edit motorcycle"
           onPress={editProfile}
-          style={styles.editButton}
+          style={profileStyles.editButton}
         >
-          <Text style={styles.editLabel}>Edit</Text>
+          <Text style={profileStyles.editLabel}>Edit</Text>
         </Pressable>
       </View>
 
-      <View style={styles.rows}>
+      <View style={profileStyles.rows}>
         <Row
           label="Emergency contact"
           status={hasEmergency ? 'Added' : 'Add now'}
@@ -105,39 +110,28 @@ export function ProfileScreen() {
           onPress={editProfile}
         />
         <Row label="Edit profile" onPress={editProfile} />
-        {organiser ? (
-          <Row
-            label="Organiser dashboard"
-            status={
-              organiser.kyc_status === 'approved' ? 'Verified' : 'Pending'
-            }
-            tone={
-              organiser.kyc_status === 'approved'
-                ? colors.verified
-                : colors.primaryDark
-            }
-            onPress={() => navigation.navigate('Tabs', { screen: 'Organise' })}
-            last
-          />
-        ) : (
-          <Row
-            label="Become a trip organiser"
-            onPress={() => navigation.navigate('BecomeOrganiser')}
-            last
-          />
-        )}
+        <Row
+          label="Switch to organiser mode"
+          status={switchMode.isPending ? 'Switching…' : undefined}
+          tone={colors.primaryDark}
+          onPress={() => switchMode.mutate('organiser')}
+          last
+        />
       </View>
+      {switchMode.error ? (
+        <Text style={profileStyles.error}>{switchMode.error.message}</Text>
+      ) : null}
 
       <Button title="Log out" variant="danger" onPress={signOut} />
     </ScrollView>
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+export function Stat({ value, label }: { value: string; label: string }) {
   return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+    <View style={profileStyles.stat}>
+      <Text style={profileStyles.statValue}>{value}</Text>
+      <Text style={profileStyles.statLabel}>{label}</Text>
     </View>
   );
 }
@@ -150,23 +144,23 @@ type RowProps = {
   last?: boolean;
 };
 
-function Row({ label, status, tone, onPress, last }: RowProps) {
+export function Row({ label, status, tone, onPress, last }: RowProps) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={[styles.row, !last && styles.rowDivider]}
+      style={[profileStyles.row, !last && profileStyles.rowDivider]}
     >
-      <Text style={styles.rowLabel}>{label}</Text>
+      <Text style={profileStyles.rowLabel}>{label}</Text>
       {status ? (
-        <Text style={[styles.rowStatus, { color: tone }]}>{status}</Text>
+        <Text style={[profileStyles.rowStatus, { color: tone }]}>{status}</Text>
       ) : null}
       <Icon name="chevron-right" size={16} color={colors.textFaint} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+export const profileStyles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: {
     paddingHorizontal: spacing.lg,
@@ -268,4 +262,5 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   rowStatus: { fontSize: 13, fontFamily: fonts.semibold },
+  error: { color: colors.danger, fontFamily: fonts.regular, fontSize: 13 },
 });

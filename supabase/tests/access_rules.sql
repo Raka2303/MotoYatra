@@ -19,6 +19,7 @@ insert into public.profiles (id, name, phone) values
   ('00000000-0000-0000-0000-00000000000b', 'Paid rider', '+919999900002'),
   ('00000000-0000-0000-0000-00000000000c', 'Unpaid rider', '+919999900003'),
   ('00000000-0000-0000-0000-00000000000d', 'Stranger', '+919999900004');
+update public.profiles set role = 'organiser' where id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000d');
 insert into public.organisers (profile_id, display_name, kyc_status)
   values ('00000000-0000-0000-0000-00000000000a', 'Test Riders Club', 'approved');
 insert into public.trips (id, organiser_id, title, start_date, end_date, start_city, price_paise, seats, status)
@@ -60,6 +61,18 @@ reset role;
 
 -- Approved but unpaid rider
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+do $$ begin
+  insert into public.organisers (profile_id, display_name) values ('00000000-0000-0000-0000-00000000000c', 'Sneaky club');
+  raise exception 'FAILED: rider account registered as organiser';
+exception when insufficient_privilege then raise notice 'ok - rider account cannot register as organiser';
+end $$;
+update public.profiles set city = 'Mysuru' where id = '00000000-0000-0000-0000-00000000000c';
+select pg_temp.check((select city from public.profiles where id = '00000000-0000-0000-0000-00000000000c') = 'Mysuru',
+  'rider can still edit own profile');
+update public.profiles set role = 'organiser' where id = '00000000-0000-0000-0000-00000000000c';
+select pg_temp.check((select role from public.profiles where id = '00000000-0000-0000-0000-00000000000c') = 'organiser',
+  'user can switch to organiser mode');
+update public.profiles set role = 'rider' where id = '00000000-0000-0000-0000-00000000000c';
 select pg_temp.check((select count(*) from public.trip_private_details) = 0, 'unpaid rider cannot see private details');
 select pg_temp.check((select count(*) from public.messages) = 0, 'unpaid rider cannot read chat');
 do $$ begin
@@ -120,6 +133,15 @@ exception when raise_exception then
   if sqlerrm like 'FAILED%' then raise; end if;
   raise notice 'ok - organiser cannot approve past seat limit (%)', sqlerrm;
 end $$;
+do $$ begin
+  update public.trips set seats = 1 where id = '10000000-0000-0000-0000-000000000001';
+  raise exception 'FAILED: seats went below booked riders';
+exception when check_violation then raise notice 'ok - seats cannot go below booked riders';
+end $$;
+update public.trips set seats = 3, rental_price_paise = 1200000, cancellation_policy = 'flexible', end_point = 'Shimla'
+  where id = '10000000-0000-0000-0000-000000000001';
+select pg_temp.check((select seats from public.trips where id = '10000000-0000-0000-0000-000000000001') = 3,
+  'organiser can change seats above booked riders and set rental/cancellation');
 update public.trips set auto_approve = true where id = '10000000-0000-0000-0000-000000000001';
 select pg_temp.check((select auto_approve from public.trips where id = '10000000-0000-0000-0000-000000000001'),
   'organiser can turn on auto-approve');

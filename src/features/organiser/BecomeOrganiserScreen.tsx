@@ -1,27 +1,23 @@
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { selectUser } from '@/features/auth/authSlice';
-import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, spacing, typography } from '@/theme';
-import { useBecomeOrganiser } from './api';
+import { useBecomeOrganiser, useSwitchMode } from './api';
 
 const STEPS = [
   'Tell us the name riders will see, like your club or company.',
-  'We verify organisers (PAN and bank account) before their trips go live.',
+  'We verify organisers (PAN, bank account and GST if registered) before their first trip goes live.',
   'Once verified, you can publish trips and approve riders.',
 ];
 
 export function BecomeOrganiserScreen() {
-  const navigation =
-    useNavigation<NativeStackNavigationProp<SignedInStackParamList>>();
   const userId = useAppSelector(selectUser)?.id ?? '';
   const become = useBecomeOrganiser(userId);
+  const switchMode = useSwitchMode(userId);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -31,9 +27,8 @@ export function BecomeOrganiserScreen() {
       return;
     }
     setError(null);
-    become.mutate(name.trim(), {
-      onSuccess: () => navigation.navigate('Tabs', { screen: 'Organise' }),
-    });
+    // Once saved, the app switches to the organiser screens by itself.
+    become.mutate(name.trim());
   }
 
   return (
@@ -59,9 +54,16 @@ export function BecomeOrganiserScreen() {
         maxLength={80}
       />
       <Button
-        title="Become an organiser"
+        title="Continue as organiser"
         onPress={onSubmit}
         loading={become.isPending}
+      />
+      <Button
+        title="Back to rider mode"
+        variant="secondary"
+        style={styles.back}
+        onPress={() => switchMode.mutate('rider')}
+        loading={switchMode.isPending}
       />
     </Screen>
   );
@@ -89,4 +91,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   stepText: { flex: 1 },
+  back: { marginTop: 12 },
 });

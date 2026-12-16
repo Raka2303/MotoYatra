@@ -11,7 +11,9 @@ export type IconName =
   | 'user'
   | 'chevron-right'
   | 'motorcycle'
-  | 'flag';
+  | 'flag'
+  | 'wallet'
+  | 'plus';
 
 type Props = {
   name: IconName;
@@ -71,6 +73,13 @@ export function Icon({
           <Path d="M5 4h11l-2 4 2 4H5" {...common} />
         </>
       )}
+      {name === 'wallet' && (
+        <>
+          <Rect x="3" y="6" width="18" height="14" rx="2" {...common} />
+          <Path d="M3 10h18M16 15h2" {...common} />
+        </>
+      )}
+      {name === 'plus' && <Path d="M12 5v14M5 12h14" {...common} />}
       {name === 'chevron-right' && <Path d="m9 18 6-6-6-6" {...common} />}
       {name === 'motorcycle' && (
         <>

@@ -17,3 +17,9 @@ jest.mock('react-native-svg', () => {
     { get: (target, key) => target[key] ?? Stub },
   );
 });
+
+jest.mock('@react-native-community/datetimepicker', () => {
+  const React = require('react');
+  const Picker = () => React.createElement('DateTimePicker');
+  return { __esModule: true, default: Picker, DateTimePickerAndroid: { open: jest.fn() } };
+});

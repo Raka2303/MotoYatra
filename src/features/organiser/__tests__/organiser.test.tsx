@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 import { groupRequests, pendingCount, type TripRequest } from '../api';
-import { RequestCard } from '../TripRequestsScreen';
+import { RequestCard } from '../ManageTripScreen';
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 
@@ -13,6 +13,8 @@ const rider = {
   bike_make: 'KTM',
   bike_model: 'Adventure 390',
   bike_cc: 399,
+  emergency_contact_name: null,
+  emergency_contact_phone: null,
 };
 
 const req = (id: string, status: TripRequest['status']): TripRequest => ({
