@@ -1,4 +1,4 @@
--- Access-rule checks for the core schema. Runs in a transaction and rolls back,
+-- Access-rule checks for the core schema. Safe to run with the sample trips loaded. Runs in a transaction and rolls back,
 -- so it leaves no data behind. Any failed check raises an error.
 --
 --   npm run db:test
@@ -45,8 +45,8 @@ grant execute on all functions in schema pg_temp to authenticated, anon;
 
 -- Signed out: can browse published trips, nothing else.
 set local role anon;
-select pg_temp.check((select count(*) from public.trips) = 1, 'anon sees published trip');
-select pg_temp.check((select public.seats_left(t) from public.trips t) = 0, 'anon sees seats left (2 seats, 2 taken)');
+select pg_temp.check((select count(*) from public.trips where id = '10000000-0000-0000-0000-000000000001') = 1, 'anon sees published trip');
+select pg_temp.check((select public.seats_left(t) from public.trips t where t.id = '10000000-0000-0000-0000-000000000001') = 0, 'anon sees seats left (2 seats, 2 taken)');
 reset role;
 
 -- Paid rider
@@ -55,7 +55,7 @@ select pg_temp.check((select count(*) from public.trip_private_details) = 1, 'pa
 insert into public.messages (trip_id, body) values ('10000000-0000-0000-0000-000000000001', 'Hello group');
 select pg_temp.check((select count(*) from public.messages) = 1, 'paid rider can post and read chat');
 select pg_temp.check((select count(*) from public.profiles) = 1, 'rider sees only own full profile');
-select pg_temp.check((select count(*) from public.public_profiles) = 4, 'rider sees public rider cards');
+select pg_temp.check((select count(*) from public.public_profiles where id::text like '00000000-0000-0000-0000-00000000000_') = 4, 'rider sees public rider cards');
 reset role;
 
 -- Approved but unpaid rider
@@ -100,12 +100,12 @@ exception when insufficient_privilege then raise notice 'ok - unverified organis
 end $$;
 insert into public.trips (organiser_id, title, start_date, end_date, start_city, price_paise, seats)
   values ('00000000-0000-0000-0000-00000000000d', 'Draft trip', '2027-07-01', '2027-07-02', 'Pune', 100, 5);
-select pg_temp.check((select count(*) from public.trips) = 2, 'unverified organiser can save a draft');
+select pg_temp.check((select count(*) from public.trips where organiser_id = '00000000-0000-0000-0000-00000000000d') = 1, 'unverified organiser can save a draft');
 reset role;
 
 -- Organiser
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
-select pg_temp.check((select count(*) from public.registrations) = 3, 'organiser sees all registrations');
+select pg_temp.check((select count(*) from public.registrations where trip_id = '10000000-0000-0000-0000-000000000001') = 3, 'organiser sees all registrations');
 select pg_temp.check((select count(*) from public.profiles) = 4, 'organiser sees profiles of own riders');
 do $$ begin
   perform public.respond_to_request(

@@ -1,5 +1,6 @@
 -- Sample trips for local development (the four trips from the UI mockups).
--- Load with: npm run db:sample   (local database only; never run on production)
+-- Supabase loads this automatically on the first `npm run db:start` and on
+-- every `npm run db:reset`. It never runs on a hosted project.
 
 insert into auth.users (id, phone, aud, role)
 values ('00000000-0000-0000-0000-0000000000aa', '919999900009', 'authenticated', 'authenticated')
@@ -19,4 +20,5 @@ values
   ('00000000-0000-0000-0000-0000000000aa', 'Spiti Valley Circuit', 'Himalaya', 'Manali → Kaza → Chandratal → Shimla', 'advanced', '2027-06-06', '2027-06-14', 'Manali', 3850000, 14, 'published'),
   ('00000000-0000-0000-0000-0000000000aa', 'Coorg Coffee Trail', 'South', 'Bengaluru → Madikeri → Bhagamandala', 'easy', '2027-01-16', '2027-01-17', 'Bengaluru', 890000, 12, 'published'),
   ('00000000-0000-0000-0000-0000000000aa', 'Ladakh via Manali', 'Himalaya', 'Manali → Sarchu → Leh → Pangong', 'advanced', '2027-07-20', '2027-07-31', 'Manali', 5200000, 16, 'published'),
-  ('00000000-0000-0000-0000-0000000000aa', 'Konkan Coast Run', 'West', 'Mumbai → Ratnagiri → Goa', 'moderate', '2027-02-12', '2027-02-15', 'Mumbai', 1450000, 18, 'published');
+  ('00000000-0000-0000-0000-0000000000aa', 'Konkan Coast Run', 'West', 'Mumbai → Ratnagiri → Goa', 'moderate', '2027-02-12', '2027-02-15', 'Mumbai', 1450000, 18, 'published')
+on conflict do nothing;
