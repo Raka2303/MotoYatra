@@ -9,6 +9,10 @@ import {
 } from '@/features/auth/authSlice';
 import { OtpScreen } from '@/features/auth/OtpScreen';
 import { PhoneScreen } from '@/features/auth/PhoneScreen';
+import { BecomeOrganiserScreen } from '@/features/organiser/BecomeOrganiserScreen';
+import { useMyOrganiser } from '@/features/organiser/api';
+import { OrganiseScreen } from '@/features/organiser/OrganiseScreen';
+import { TripRequestsScreen } from '@/features/organiser/TripRequestsScreen';
 import { useMyProfile } from '@/features/profile/api';
 import { ProfileFormScreen } from '@/features/profile/ProfileFormScreen';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
@@ -40,6 +44,7 @@ const stackHeader = {
 const TAB_ICONS: Record<keyof MainTabParamList, IconName> = {
   Discover: 'compass',
   MyTrips: 'calendar',
+  Organise: 'flag',
   Profile: 'user',
 };
 
@@ -58,6 +63,8 @@ function tabIcon(name: keyof MainTabParamList) {
 }
 
 function MainTabs() {
+  const userId = useAppSelector(selectSession)?.user.id ?? '';
+  const { data: organiser } = useMyOrganiser(userId);
   return (
     <Tabs.Navigator
       screenOptions={({ route }) => ({
@@ -78,6 +85,9 @@ function MainTabs() {
         component={MyTripsScreen}
         options={{ title: 'My trips' }}
       />
+      {organiser ? (
+        <Tabs.Screen name="Organise" component={OrganiseScreen} />
+      ) : null}
       <Tabs.Screen name="Profile" component={ProfileScreen} />
     </Tabs.Navigator>
   );
@@ -113,6 +123,16 @@ function SignedIn({ userId }: { userId: string }) {
         name="TripDetails"
         component={TripDetailsScreen}
         options={{ headerShown: false }}
+      />
+      <SignedInStack.Screen
+        name="TripRequests"
+        component={TripRequestsScreen}
+        options={({ route }) => ({ title: route.params.title })}
+      />
+      <SignedInStack.Screen
+        name="BecomeOrganiser"
+        component={BecomeOrganiserScreen}
+        options={{ title: 'Become an organiser' }}
       />
     </SignedInStack.Navigator>
   );

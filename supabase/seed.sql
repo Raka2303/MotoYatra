@@ -2,12 +2,40 @@
 -- Supabase loads this automatically on the first `npm run db:start` and on
 -- every `npm run db:reset`. It never runs on a hosted project.
 
-insert into auth.users (id, phone, aud, role)
-values ('00000000-0000-0000-0000-0000000000aa', '919999900009', 'authenticated', 'authenticated')
+-- Test accounts. Sign in on the app with the number and code 123456
+-- (set under test_otp in supabase/config.jsonc):
+--   99999 00009  Demo Organiser, runs the four sample trips
+--   99999 00003  Priya, 99999 00004  Vikram, 99999 00005  Ananya: riders
+-- 99999 00001 and 99999 00002 are left new, to try sign-up and profile setup.
+insert into auth.users (
+  instance_id, id, aud, role, phone, phone_confirmed_at, raw_app_meta_data, raw_user_meta_data,
+  created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change
+)
+select '00000000-0000-0000-0000-000000000000', u.id, 'authenticated', 'authenticated', u.phone, now(),
+       '{"provider": "phone", "providers": ["phone"]}', '{}', now(), now(), '', '', '', ''
+from (values
+  ('00000000-0000-0000-0000-0000000000aa'::uuid, '919999900009'),
+  ('00000000-0000-0000-0000-0000000000b3'::uuid, '919999900003'),
+  ('00000000-0000-0000-0000-0000000000b4'::uuid, '919999900004'),
+  ('00000000-0000-0000-0000-0000000000b5'::uuid, '919999900005')
+) as u (id, phone)
 on conflict (id) do nothing;
 
-insert into public.profiles (id, name, phone, city)
-values ('00000000-0000-0000-0000-0000000000aa', 'Demo Organiser', '+919999900009', 'Bengaluru')
+insert into auth.identities (id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+select gen_random_uuid(), u.id::text, u.id,
+       jsonb_build_object('sub', u.id::text, 'phone', u.phone, 'phone_verified', true),
+       'phone', now(), now(), now()
+from auth.users u
+where u.id in ('00000000-0000-0000-0000-0000000000aa', '00000000-0000-0000-0000-0000000000b3',
+               '00000000-0000-0000-0000-0000000000b4', '00000000-0000-0000-0000-0000000000b5')
+on conflict do nothing;
+
+insert into public.profiles (id, name, phone, city, bike_make, bike_model, bike_cc)
+values
+  ('00000000-0000-0000-0000-0000000000aa', 'Demo Organiser', '+919999900009', 'Bengaluru', 'Royal Enfield', 'Himalayan 450', 452),
+  ('00000000-0000-0000-0000-0000000000b3', 'Priya Nair', '+919999900003', 'Bengaluru', 'KTM', 'Adventure 390', 399),
+  ('00000000-0000-0000-0000-0000000000b4', 'Vikram Singh', '+919999900004', 'Delhi', 'Royal Enfield', 'Classic 350', 349),
+  ('00000000-0000-0000-0000-0000000000b5', 'Ananya Rao', '+919999900005', 'Pune', 'Triumph', 'Scrambler 400 X', 398)
 on conflict (id) do nothing;
 
 insert into public.organisers (profile_id, display_name, kyc_status)
@@ -66,3 +94,17 @@ update public.trips set
     {"day": "D4", "title": "Malvan → Goa", "note": "Finish at Panjim"}
   ]'
 where title = 'Konkan Coast Run';
+
+-- Join requests on Spiti, for the organiser to review.
+insert into public.registrations (trip_id, rider_id, status, requested_at, decided_at, paid_at)
+select t.id, r.rider_id, r.status::public.registration_status, now() - r.ago,
+       case when r.status = 'requested' then null else now() - r.ago + interval '1 hour' end,
+       case when r.status = 'paid' then now() - r.ago + interval '2 hours' end
+from public.trips t,
+  (values
+    ('00000000-0000-0000-0000-0000000000b3'::uuid, 'requested', interval '2 hours'),
+    ('00000000-0000-0000-0000-0000000000b4'::uuid, 'requested', interval '1 day'),
+    ('00000000-0000-0000-0000-0000000000b5'::uuid, 'paid', interval '3 days')
+  ) as r (rider_id, status, ago)
+where t.title = 'Spiti Valley Circuit'
+on conflict (trip_id, rider_id) do nothing;

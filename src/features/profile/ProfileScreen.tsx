@@ -1,4 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,18 +7,22 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { signOut } from '@/features/auth/api';
 import { selectUser } from '@/features/auth/authSlice';
+import { useMyOrganiser } from '@/features/organiser/api';
 import { splitMyTrips, useMyTrips } from '@/features/trips/myTripsApi';
 import { initials } from '@/lib/format';
+import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { useMyProfile } from './api';
 
 export function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<SignedInStackParamList>>();
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data: profile } = useMyProfile(userId);
   const { data: myTrips = [] } = useMyTrips(userId);
+  const { data: organiser } = useMyOrganiser(userId);
 
   if (!profile) {
     return null;
@@ -35,7 +40,7 @@ export function ProfileScreen() {
     .filter(Boolean)
     .join(' · ');
   const hasEmergency = !!profile.emergency_contact_phone;
-  const editProfile = () => navigation.navigate('EditProfile' as never);
+  const editProfile = () => navigation.navigate('EditProfile');
 
   return (
     <ScrollView
@@ -99,7 +104,28 @@ export function ProfileScreen() {
           tone={hasEmergency ? colors.verified : colors.primaryDark}
           onPress={editProfile}
         />
-        <Row label="Edit profile" onPress={editProfile} last />
+        <Row label="Edit profile" onPress={editProfile} />
+        {organiser ? (
+          <Row
+            label="Organiser dashboard"
+            status={
+              organiser.kyc_status === 'approved' ? 'Verified' : 'Pending'
+            }
+            tone={
+              organiser.kyc_status === 'approved'
+                ? colors.verified
+                : colors.primaryDark
+            }
+            onPress={() => navigation.navigate('Tabs', { screen: 'Organise' })}
+            last
+          />
+        ) : (
+          <Row
+            label="Become a trip organiser"
+            onPress={() => navigation.navigate('BecomeOrganiser')}
+            last
+          />
+        )}
       </View>
 
       <Button title="Log out" variant="danger" onPress={signOut} />

@@ -101,6 +101,11 @@ end $$;
 insert into public.trips (organiser_id, title, start_date, end_date, start_city, price_paise, seats)
   values ('00000000-0000-0000-0000-00000000000d', 'Draft trip', '2027-07-01', '2027-07-02', 'Pune', 100, 5);
 select pg_temp.check((select count(*) from public.trips where organiser_id = '00000000-0000-0000-0000-00000000000d') = 1, 'unverified organiser can save a draft');
+update public.trips set price_paise = 1 where id = '10000000-0000-0000-0000-000000000001';
+reset role;
+select pg_temp.check((select price_paise from public.trips where id = '10000000-0000-0000-0000-000000000001') = 2500000,
+  'another organiser cannot edit someone else''s trip');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 reset role;
 
 -- Organiser
@@ -115,6 +120,9 @@ exception when raise_exception then
   if sqlerrm like 'FAILED%' then raise; end if;
   raise notice 'ok - organiser cannot approve past seat limit (%)', sqlerrm;
 end $$;
+update public.trips set auto_approve = true where id = '10000000-0000-0000-0000-000000000001';
+select pg_temp.check((select auto_approve from public.trips where id = '10000000-0000-0000-0000-000000000001'),
+  'organiser can turn on auto-approve');
 select pg_temp.check((select status from public.respond_to_request(
     (select id from public.registrations where rider_id = '00000000-0000-0000-0000-00000000000d'), 'waitlisted')) = 'waitlisted',
   'organiser can waitlist');

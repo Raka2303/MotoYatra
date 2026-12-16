@@ -85,3 +85,11 @@ export interface TripPrivateDetails {
   packing_list: string | null;
   contact_info: string | null;
 }
+
+export interface Organiser {
+  profile_id: string;
+  display_name: string;
+  kyc_status: KycStatus;
+  commission_rate: number;
+  created_at: string;
+}

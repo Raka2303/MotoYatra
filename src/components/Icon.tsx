@@ -10,7 +10,8 @@ export type IconName =
   | 'calendar'
   | 'user'
   | 'chevron-right'
-  | 'motorcycle';
+  | 'motorcycle'
+  | 'flag';
 
 type Props = {
   name: IconName;
@@ -62,6 +63,12 @@ export function Icon({
         <>
           <Circle cx="12" cy="8" r="4" {...common} />
           <Path d="M4 21a8 8 0 0 1 16 0" {...common} />
+        </>
+      )}
+      {name === 'flag' && (
+        <>
+          <Path d="M5 21V4" {...common} />
+          <Path d="M5 4h11l-2 4 2 4H5" {...common} />
         </>
       )}
       {name === 'chevron-right' && <Path d="m9 18 6-6-6-6" {...common} />}
