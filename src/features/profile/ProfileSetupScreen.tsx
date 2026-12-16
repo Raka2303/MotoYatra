@@ -3,13 +3,14 @@ import { StyleSheet, Text } from 'react-native';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
-import { useAuthStore } from '@/features/auth/authStore';
+import { selectUser } from '@/features/auth/authSlice';
 import { toIndianE164 } from '@/lib/format';
+import { useAppSelector } from '@/store';
 import { spacing, typography } from '@/theme';
 import { useSaveProfile } from './api';
 
 export function ProfileSetupScreen() {
-  const user = useAuthStore(s => s.session?.user);
+  const user = useAppSelector(selectUser);
   const save = useSaveProfile(
     user?.id ?? '',
     user?.phone ? `+${user.phone}` : undefined,

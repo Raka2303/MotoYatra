@@ -2,13 +2,17 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { useAuthStore } from '@/features/auth/authStore';
+import {
+  selectAuthInitialised,
+  selectSession,
+} from '@/features/auth/authSlice';
 import { OtpScreen } from '@/features/auth/OtpScreen';
 import { PhoneScreen } from '@/features/auth/PhoneScreen';
 import { useMyProfile } from '@/features/profile/api';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
 import { ProfileSetupScreen } from '@/features/profile/ProfileSetupScreen';
 import { TripListScreen } from '@/features/trips/TripListScreen';
+import { useAppSelector } from '@/store';
 import { colors } from '@/theme';
 import type { AuthStackParamList, MainTabParamList } from './types';
 
@@ -53,7 +57,8 @@ function SignedIn({ userId }: { userId: string }) {
 }
 
 export function RootNavigator() {
-  const { session, initialised } = useAuthStore();
+  const session = useAppSelector(selectSession);
+  const initialised = useAppSelector(selectAuthInitialised);
   if (!initialised) {
     return <Loading />;
   }

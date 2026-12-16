@@ -3,12 +3,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { signOut } from '@/features/auth/api';
-import { useAuthStore } from '@/features/auth/authStore';
+import { selectUser } from '@/features/auth/authSlice';
+import { useAppSelector } from '@/store';
 import { spacing, typography } from '@/theme';
 import { useMyProfile } from './api';
 
 export function ProfileScreen() {
-  const userId = useAuthStore(s => s.session?.user.id) ?? '';
+  const userId = useAppSelector(selectUser)?.id ?? '';
   const { data: profile } = useMyProfile(userId);
 
   const bike = [
