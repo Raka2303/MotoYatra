@@ -46,6 +46,7 @@ grant execute on all functions in schema pg_temp to authenticated, anon;
 -- Signed out: can browse published trips, nothing else.
 set local role anon;
 select pg_temp.check((select count(*) from public.trips) = 1, 'anon sees published trip');
+select pg_temp.check((select public.seats_left(t) from public.trips t) = 0, 'anon sees seats left (2 seats, 2 taken)');
 reset role;
 
 -- Paid rider

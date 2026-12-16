@@ -6,12 +6,12 @@ import {
   Text,
   type PressableProps,
 } from 'react-native';
-import { colors, radius, spacing } from '@/theme';
+import { colors, fonts, radius, spacing } from '@/theme';
 
 type Props = Omit<PressableProps, 'children'> & {
   title: string;
   loading?: boolean;
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'secondary' | 'danger';
 };
 
 export function Button({
@@ -24,6 +24,7 @@ export function Button({
 }: Props) {
   const isDisabled = disabled || loading;
   const primary = variant === 'primary';
+  const danger = variant === 'danger';
   return (
     <Pressable
       accessibilityRole="button"
@@ -42,7 +43,13 @@ export function Button({
           color={primary ? colors.primaryText : colors.primary}
         />
       ) : (
-        <Text style={[styles.label, !primary && styles.secondaryLabel]}>
+        <Text
+          style={[
+            styles.label,
+            !primary && styles.secondaryLabel,
+            danger && styles.dangerLabel,
+          ]}
+        >
           {title}
         </Text>
       )}
@@ -52,7 +59,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 48,
+    minHeight: 52,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -60,11 +67,16 @@ const styles = StyleSheet.create({
   },
   primary: { backgroundColor: colors.primary },
   secondary: {
-    backgroundColor: colors.background,
+    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
   },
   dimmed: { opacity: 0.6 },
-  label: { color: colors.primaryText, fontSize: 16, fontWeight: '600' },
+  label: {
+    color: colors.primaryText,
+    fontSize: 16,
+    fontFamily: fonts.semibold,
+  },
   secondaryLabel: { color: colors.text },
+  dangerLabel: { color: colors.danger },
 });

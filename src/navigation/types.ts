@@ -4,6 +4,12 @@ export type AuthStackParamList = {
 };
 
 export type MainTabParamList = {
-  Trips: undefined;
+  Discover: undefined;
+  MyTrips: undefined;
   Profile: undefined;
+};
+
+export type SignedInStackParamList = {
+  Tabs: undefined;
+  EditProfile: undefined;
 };

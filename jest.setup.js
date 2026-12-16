@@ -8,3 +8,12 @@ jest.mock('react-native-config', () => ({
   SUPABASE_ANON_KEY: 'test-anon-key',
   APP_ENV: 'test',
 }));
+
+jest.mock('react-native-svg', () => {
+  const React = require('react');
+  const Stub = ({ children }) => React.createElement('Svg', null, children);
+  return new Proxy(
+    { __esModule: true, default: Stub },
+    { get: (target, key) => target[key] ?? Stub },
+  );
+});

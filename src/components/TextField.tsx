@@ -6,7 +6,7 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, fonts, radius, spacing, typography } from '@/theme';
 
 type Props = TextInputProps & { label: string; error?: string | null };
 
@@ -27,17 +27,23 @@ export function TextField({ label, error, style, ...rest }: Props) {
 
 const styles = StyleSheet.create({
   wrapper: { marginBottom: spacing.md },
-  label: { ...typography.caption, marginBottom: spacing.xs },
+  label: { ...typography.label, fontSize: 13, marginBottom: 6 },
   input: {
     minHeight: 48,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    fontSize: 16,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    fontFamily: fonts.regular,
     color: colors.text,
-    backgroundColor: colors.background,
+    backgroundColor: colors.surface,
   },
   inputError: { borderColor: colors.danger },
-  error: { color: colors.danger, fontSize: 13, marginTop: spacing.xs },
+  error: {
+    color: colors.danger,
+    fontSize: 13,
+    fontFamily: fonts.regular,
+    marginTop: spacing.xs,
+  },
 });

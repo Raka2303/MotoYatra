@@ -1,4 +1,10 @@
-import { formatDateRange, formatPrice, toIndianE164 } from '../format';
+import {
+  formatPrice,
+  formatTripDates,
+  formatTripLength,
+  initials,
+  toIndianE164,
+} from '../format';
 
 describe('toIndianE164', () => {
   it.each([
@@ -21,13 +27,31 @@ describe('formatPrice', () => {
   });
 });
 
-describe('formatDateRange', () => {
-  it('shows the range and day count', () => {
-    expect(formatDateRange('2027-06-10', '2027-06-18')).toBe(
-      '10 Jun – 18 Jun · 9 days',
-    );
+describe('formatTripDates', () => {
+  it('shortens a range within one month', () => {
+    expect(formatTripDates('2027-06-06', '2027-06-14')).toBe('6–14 Jun');
+  });
+  it('shows both months when the ride crosses one', () => {
+    expect(formatTripDates('2027-06-28', '2027-07-03')).toBe('28 Jun – 3 Jul');
   });
   it('handles a one-day ride', () => {
-    expect(formatDateRange('2027-06-10', '2027-06-10')).toBe('10 Jun · 1 day');
+    expect(formatTripDates('2027-06-10', '2027-06-10')).toBe('10 Jun');
+  });
+});
+
+describe('formatTripLength', () => {
+  it('calls a Saturday–Sunday ride a weekend', () => {
+    expect(formatTripLength('2027-01-16', '2027-01-17')).toBe('Weekend');
+  });
+  it('counts days otherwise', () => {
+    expect(formatTripLength('2027-06-06', '2027-06-14')).toBe('9 days');
+    expect(formatTripLength('2027-06-10', '2027-06-10')).toBe('1 day');
+  });
+});
+
+describe('initials', () => {
+  it('takes the first letters of up to two names', () => {
+    expect(initials('Arjun Mehta')).toBe('AM');
+    expect(initials('rakesh')).toBe('R');
   });
 });

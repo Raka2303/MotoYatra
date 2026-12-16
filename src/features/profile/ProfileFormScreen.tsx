@@ -1,28 +1,51 @@
+import { useNavigation } from '@react-navigation/native';
 import React, { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { selectUser } from '@/features/auth/authSlice';
+import type { Profile } from '@/lib/database.types';
 import { toIndianE164 } from '@/lib/format';
 import { useAppSelector } from '@/store';
-import { spacing, typography } from '@/theme';
-import { useSaveProfile } from './api';
+import { colors, fonts, spacing, typography } from '@/theme';
+import { useMyProfile, useSaveProfile } from './api';
 
-export function ProfileSetupScreen() {
+/** First-time profile setup, and "Edit profile" once a profile exists. */
+export function ProfileFormScreen() {
+  const user = useAppSelector(selectUser);
+  const { data: existing } = useMyProfile(user?.id ?? '');
+  return (
+    <ProfileForm key={existing?.id ?? 'new'} existing={existing ?? null} />
+  );
+}
+
+function localNumber(e164: string | null | undefined): string {
+  return e164 ? e164.replace(/^\+91/, '') : '';
+}
+
+function ProfileForm({ existing }: { existing: Profile | null }) {
+  const navigation = useNavigation();
   const user = useAppSelector(selectUser);
   const save = useSaveProfile(
     user?.id ?? '',
     user?.phone ? `+${user.phone}` : undefined,
   );
+  const editing = !!existing;
 
-  const [name, setName] = useState('');
-  const [city, setCity] = useState('');
-  const [bikeMake, setBikeMake] = useState('');
-  const [bikeModel, setBikeModel] = useState('');
-  const [bikeCc, setBikeCc] = useState('');
-  const [emergencyName, setEmergencyName] = useState('');
-  const [emergencyPhone, setEmergencyPhone] = useState('');
+  const [name, setName] = useState(existing?.name ?? '');
+  const [city, setCity] = useState(existing?.city ?? '');
+  const [bikeMake, setBikeMake] = useState(existing?.bike_make ?? '');
+  const [bikeModel, setBikeModel] = useState(existing?.bike_model ?? '');
+  const [bikeCc, setBikeCc] = useState(
+    existing?.bike_cc ? String(existing.bike_cc) : '',
+  );
+  const [emergencyName, setEmergencyName] = useState(
+    existing?.emergency_contact_name ?? '',
+  );
+  const [emergencyPhone, setEmergencyPhone] = useState(
+    localNumber(existing?.emergency_contact_phone),
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   function onSave() {
@@ -42,31 +65,51 @@ export function ProfileSetupScreen() {
     if (Object.keys(next).length) {
       return;
     }
-    save.mutate({
-      name: name.trim(),
-      city: city.trim() || null,
-      bike_make: bikeMake.trim() || null,
-      bike_model: bikeModel.trim() || null,
-      bike_cc: cc,
-      emergency_contact_name: emergencyName.trim() || null,
-      emergency_contact_phone: ePhone,
-    });
+    save.mutate(
+      {
+        name: name.trim(),
+        city: city.trim() || null,
+        bike_make: bikeMake.trim() || null,
+        bike_model: bikeModel.trim() || null,
+        bike_cc: cc,
+        emergency_contact_name: emergencyName.trim() || null,
+        emergency_contact_phone: ePhone,
+      },
+      {
+        onSuccess: () => {
+          if (editing && navigation.canGoBack()) {
+            navigation.goBack();
+          }
+        },
+      },
+    );
   }
 
   return (
-    <Screen>
-      <Text style={styles.title}>Set up your rider profile</Text>
-      <Text style={styles.subtitle}>
-        Organisers see this when you ask to join a trip.
-      </Text>
+    <Screen edges={editing ? ['bottom'] : ['top', 'bottom']}>
+      {!editing ? (
+        <>
+          <Text style={styles.title} accessibilityRole="header">
+            Set up your rider profile
+          </Text>
+          <Text style={styles.subtitle}>
+            Organisers see this when you ask to join a trip.
+          </Text>
+        </>
+      ) : null}
       <TextField
         label="Your name"
         value={name}
         onChangeText={setName}
         error={errors.name}
       />
-      <TextField label="City" value={city} onChangeText={setCity} />
-      <Text style={styles.section}>Your bike</Text>
+      <TextField
+        label="City"
+        placeholder="Bengaluru"
+        value={city}
+        onChangeText={setCity}
+      />
+      <Text style={styles.section}>My motorcycle</Text>
       <TextField
         label="Make"
         placeholder="Royal Enfield"
@@ -104,7 +147,7 @@ export function ProfileSetupScreen() {
         <Text style={styles.error}>{save.error.message}</Text>
       ) : null}
       <Button
-        title="Save and continue"
+        title={editing ? 'Save changes' : 'Save and continue'}
         onPress={onSave}
         loading={save.isPending}
       />
@@ -120,5 +163,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     marginBottom: spacing.md,
   },
-  error: { color: '#B91C1C', marginBottom: spacing.md },
+  error: {
+    color: colors.danger,
+    fontFamily: fonts.regular,
+    marginBottom: spacing.md,
+  },
 });

@@ -20,6 +20,8 @@ npm run ios                       # or: npm run android
 
 Put the `API URL` and `anon key` from `npm run db:start` into `.env.dev`. On an Android emulator use `http://10.0.2.2:54321` instead of `127.0.0.1`.
 
+**Sample trips:** `npm run db:sample` loads the four trips from the mockups into the local database.
+
 **Signing in locally:** no SMS is sent. Use `99999 00001` or `99999 00002` with the code `123456` (set in `supabase/config.jsonc`).
 
 ## Project layout
@@ -29,11 +31,12 @@ src/
   components/      shared UI (Button, TextField, Screen)
   features/
     auth/          phone OTP sign-in
-    profile/       rider profile and bike details
-    trips/         trip list (more to come: trip page, join, pay)
+    profile/       profile screen, profile setup and edit
+    trips/         Discover (search, region filters, trip cards) and My trips
   lib/             Supabase client, env, formatting, types
   navigation/      auth gate → profile setup → main tabs
-  theme/
+  theme/           colours and fonts from the UI mockups (Royal purple)
+assets/fonts/      Inter and Space Grotesk (SIL Open Font License)
 supabase/
   config.jsonc     local Supabase settings
   migrations/      database schema and access rules

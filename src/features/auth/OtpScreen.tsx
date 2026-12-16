@@ -44,7 +44,7 @@ export function OtpScreen({ route }: Props) {
   }
 
   return (
-    <Screen>
+    <Screen edges={['bottom']}>
       <Text style={styles.title}>Enter the code</Text>
       <Text style={styles.subtitle}>Sent to {phone}</Text>
       <TextField
