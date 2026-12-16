@@ -1,0 +1,80 @@
+import React from 'react';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { colors } from '@/theme';
+
+// Stroke icons drawn to match the mockups (24×24 grid, 2px stroke).
+export type IconName =
+  | 'bell'
+  | 'search'
+  | 'compass'
+  | 'calendar'
+  | 'user'
+  | 'chevron-right'
+  | 'motorcycle';
+
+type Props = {
+  name: IconName;
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+};
+
+export function Icon({
+  name,
+  size = 24,
+  color = colors.text,
+  strokeWidth = 2,
+}: Props) {
+  const common = {
+    fill: 'none',
+    stroke: color,
+    strokeWidth,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  };
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
+      {name === 'bell' && (
+        <>
+          <Path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" {...common} />
+          <Path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" {...common} />
+        </>
+      )}
+      {name === 'search' && (
+        <>
+          <Circle cx="11" cy="11" r="7" {...common} />
+          <Path d="m20 20-3.5-3.5" {...common} />
+        </>
+      )}
+      {name === 'compass' && (
+        <>
+          <Circle cx="12" cy="12" r="9" {...common} />
+          <Path d="m15.5 8.5-2 5-5 2 2-5z" {...common} />
+        </>
+      )}
+      {name === 'calendar' && (
+        <>
+          <Rect x="3" y="5" width="18" height="16" rx="2" {...common} />
+          <Path d="M16 3v4M8 3v4M3 10h18" {...common} />
+        </>
+      )}
+      {name === 'user' && (
+        <>
+          <Circle cx="12" cy="8" r="4" {...common} />
+          <Path d="M4 21a8 8 0 0 1 16 0" {...common} />
+        </>
+      )}
+      {name === 'chevron-right' && <Path d="m9 18 6-6-6-6" {...common} />}
+      {name === 'motorcycle' && (
+        <>
+          <Circle cx="5.5" cy="16.5" r="3.5" {...common} />
+          <Circle cx="18.5" cy="16.5" r="3.5" {...common} />
+          <Path
+            d="M5.5 16.5 9 10h5l4.5 6.5M14 10l-1-3h3M9 10l2 6.5h2"
+            {...common}
+          />
+        </>
+      )}
+    </Svg>
+  );
+}

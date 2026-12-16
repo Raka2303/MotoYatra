@@ -1,0 +1,76 @@
+const rupees = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0,
+});
+
+export function formatPrice(paise: number): string {
+  return rupees.format(paise / 100);
+}
+
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+function parseDate(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** "6–14 Jun", "28 Jun – 3 Jul" or "17 Jan" for a one-day ride. */
+export function formatTripDates(start: string, end: string): string {
+  const s = parseDate(start);
+  const e = parseDate(end);
+  if (start === end) {
+    return `${s.getDate()} ${MONTHS[s.getMonth()]}`;
+  }
+  if (s.getMonth() === e.getMonth() && s.getFullYear() === e.getFullYear()) {
+    return `${s.getDate()}–${e.getDate()} ${MONTHS[e.getMonth()]}`;
+  }
+  return `${s.getDate()} ${MONTHS[s.getMonth()]} – ${e.getDate()} ${
+    MONTHS[e.getMonth()]
+  }`;
+}
+
+export function tripDays(start: string, end: string): number {
+  return (
+    Math.round(
+      (parseDate(end).getTime() - parseDate(start).getTime()) / 86_400_000,
+    ) + 1
+  );
+}
+
+/** "Weekend" for a Saturday–Sunday ride, else "9 days". */
+export function formatTripLength(start: string, end: string): string {
+  const days = tripDays(start, end);
+  if (days === 2 && parseDate(start).getDay() === 6) {
+    return 'Weekend';
+  }
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
+/** Turns a 10-digit Indian mobile number into E.164 (+91XXXXXXXXXX), or null. */
+export function toIndianE164(input: string): string | null {
+  const digits = input.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+  return /^[6-9]\d{9}$/.test(digits) ? `+91${digits}` : null;
+}
+
+export function initials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map(part => part[0]?.toUpperCase() ?? '')
+    .join('');
+}

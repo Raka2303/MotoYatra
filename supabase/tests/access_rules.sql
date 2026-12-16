@@ -1,0 +1,123 @@
+-- Access-rule checks for the core schema. Safe to run with the sample trips loaded. Runs in a transaction and rolls back,
+-- so it leaves no data behind. Any failed check raises an error.
+--
+--   npm run db:test
+--
+-- Run it before every release: it proves non-paying riders can't see paid trip details.
+
+begin;
+
+-- Test users: an organiser (O), a paid rider (P), an approved-but-unpaid rider (U),
+-- and a stranger (S).
+insert into auth.users (id) values
+  ('00000000-0000-0000-0000-00000000000a'),
+  ('00000000-0000-0000-0000-00000000000b'),
+  ('00000000-0000-0000-0000-00000000000c'),
+  ('00000000-0000-0000-0000-00000000000d');
+insert into public.profiles (id, name, phone) values
+  ('00000000-0000-0000-0000-00000000000a', 'Organiser', '+919999900001'),
+  ('00000000-0000-0000-0000-00000000000b', 'Paid rider', '+919999900002'),
+  ('00000000-0000-0000-0000-00000000000c', 'Unpaid rider', '+919999900003'),
+  ('00000000-0000-0000-0000-00000000000d', 'Stranger', '+919999900004');
+insert into public.organisers (profile_id, display_name, kyc_status)
+  values ('00000000-0000-0000-0000-00000000000a', 'Test Riders Club', 'approved');
+insert into public.trips (id, organiser_id, title, start_date, end_date, start_city, price_paise, seats, status)
+  values ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000a',
+          'Spiti loop', '2027-06-10', '2027-06-18', 'Chandigarh', 2500000, 2, 'published');
+insert into public.trip_private_details (trip_id, itinerary, contact_info)
+  values ('10000000-0000-0000-0000-000000000001', 'Day 1: Chandigarh to Narkanda', 'Organiser: +91...');
+insert into public.registrations (trip_id, rider_id, status) values
+  ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000b', 'paid'),
+  ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000c', 'approved');
+
+create function pg_temp.check(ok boolean, what text) returns void language plpgsql as $$
+begin
+  if not ok then raise exception 'FAILED: %', what; end if;
+  raise notice 'ok - %', what;
+end $$;
+create function pg_temp.as_user(uid text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', uid, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+end $$;
+grant execute on all functions in schema pg_temp to authenticated, anon;
+
+-- Signed out: can browse published trips, nothing else.
+set local role anon;
+select pg_temp.check((select count(*) from public.trips where id = '10000000-0000-0000-0000-000000000001') = 1, 'anon sees published trip');
+select pg_temp.check((select public.seats_left(t) from public.trips t where t.id = '10000000-0000-0000-0000-000000000001') = 0, 'anon sees seats left (2 seats, 2 taken)');
+reset role;
+
+-- Paid rider
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select pg_temp.check((select count(*) from public.trip_private_details) = 1, 'paid rider sees private details');
+insert into public.messages (trip_id, body) values ('10000000-0000-0000-0000-000000000001', 'Hello group');
+select pg_temp.check((select count(*) from public.messages) = 1, 'paid rider can post and read chat');
+select pg_temp.check((select count(*) from public.profiles) = 1, 'rider sees only own full profile');
+select pg_temp.check((select count(*) from public.public_profiles where id::text like '00000000-0000-0000-0000-00000000000_') = 4, 'rider sees public rider cards');
+reset role;
+
+-- Approved but unpaid rider
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select pg_temp.check((select count(*) from public.trip_private_details) = 0, 'unpaid rider cannot see private details');
+select pg_temp.check((select count(*) from public.messages) = 0, 'unpaid rider cannot read chat');
+do $$ begin
+  insert into public.messages (trip_id, body) values ('10000000-0000-0000-0000-000000000001', 'sneaky');
+  raise exception 'FAILED: unpaid rider posted to chat';
+exception when insufficient_privilege then raise notice 'ok - unpaid rider cannot post to chat';
+end $$;
+do $$ begin
+  update public.registrations set status = 'paid' where rider_id = '00000000-0000-0000-0000-00000000000c';
+  raise exception 'FAILED: rider marked self paid';
+exception when insufficient_privilege then raise notice 'ok - rider cannot mark self paid';
+end $$;
+do $$ begin
+  insert into public.payments (registration_id, provider_order_id, amount_paise)
+    select id, 'fake', 1 from public.registrations limit 1;
+  raise exception 'FAILED: rider wrote a payment';
+exception when insufficient_privilege then raise notice 'ok - rider cannot write payments';
+end $$;
+reset role;
+
+-- Stranger: trip is full (2 seats: 1 paid + 1 approved), so organiser can't approve more.
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select pg_temp.check((select status from public.request_to_join('10000000-0000-0000-0000-000000000001')) = 'requested',
+  'stranger can request to join');
+select pg_temp.check((select count(*) from public.trip_private_details) = 0, 'requested rider cannot see private details');
+do $$ begin
+  insert into public.organisers (profile_id, display_name, kyc_status)
+    values ('00000000-0000-0000-0000-00000000000d', 'Me', 'approved');
+  raise exception 'FAILED: user self-approved KYC';
+exception when insufficient_privilege then raise notice 'ok - user cannot self-approve KYC';
+end $$;
+insert into public.organisers (profile_id, display_name) values ('00000000-0000-0000-0000-00000000000d', 'New club');
+do $$ begin
+  insert into public.trips (organiser_id, title, start_date, end_date, start_city, price_paise, seats, status)
+    values ('00000000-0000-0000-0000-00000000000d', 'Unverified trip', '2027-07-01', '2027-07-02', 'Pune', 100, 5, 'published');
+  raise exception 'FAILED: unverified organiser published a trip';
+exception when insufficient_privilege then raise notice 'ok - unverified organiser cannot publish';
+end $$;
+insert into public.trips (organiser_id, title, start_date, end_date, start_city, price_paise, seats)
+  values ('00000000-0000-0000-0000-00000000000d', 'Draft trip', '2027-07-01', '2027-07-02', 'Pune', 100, 5);
+select pg_temp.check((select count(*) from public.trips where organiser_id = '00000000-0000-0000-0000-00000000000d') = 1, 'unverified organiser can save a draft');
+reset role;
+
+-- Organiser
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select pg_temp.check((select count(*) from public.registrations where trip_id = '10000000-0000-0000-0000-000000000001') = 3, 'organiser sees all registrations');
+select pg_temp.check((select count(*) from public.profiles) = 4, 'organiser sees profiles of own riders');
+do $$ begin
+  perform public.respond_to_request(
+    (select id from public.registrations where rider_id = '00000000-0000-0000-0000-00000000000d'), 'approved');
+  raise exception 'FAILED: approved past seat limit';
+exception when raise_exception then
+  if sqlerrm like 'FAILED%' then raise; end if;
+  raise notice 'ok - organiser cannot approve past seat limit (%)', sqlerrm;
+end $$;
+select pg_temp.check((select status from public.respond_to_request(
+    (select id from public.registrations where rider_id = '00000000-0000-0000-0000-00000000000d'), 'waitlisted')) = 'waitlisted',
+  'organiser can waitlist');
+reset role;
+
+rollback;
