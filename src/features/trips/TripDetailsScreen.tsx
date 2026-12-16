@@ -64,6 +64,9 @@ export function TripDetailsScreen({ route, navigation }: Props) {
     );
   }
 
+  // Older local databases may not have these columns yet; treat them as empty.
+  const outline = trip.itinerary_outline ?? [];
+  const inclusions = trip.inclusions ?? [];
   const booking = bookingState(registration, trip.seats_left, isOrganiser);
   const eyebrow = [trip.region, DIFFICULTY[trip.difficulty]]
     .filter(Boolean)
@@ -179,10 +182,10 @@ export function TripDetailsScreen({ route, navigation }: Props) {
             <Text style={styles.summary}>{trip.public_summary}</Text>
           ) : null}
 
-          {trip.itinerary_outline.length ? (
+          {outline.length ? (
             <View style={styles.section}>
               <Text style={typography.heading}>Itinerary</Text>
-              {trip.itinerary_outline.map((d, i) => (
+              {outline.map((d, i) => (
                 <View key={`${d.day}-${i}`} style={styles.day}>
                   <View style={styles.dayRail}>
                     <Text style={styles.dayBadge}>{d.day}</Text>
@@ -199,11 +202,11 @@ export function TripDetailsScreen({ route, navigation }: Props) {
             </View>
           ) : null}
 
-          {trip.inclusions.length ? (
+          {inclusions.length ? (
             <View style={styles.section}>
               <Text style={typography.heading}>What's included</Text>
               <View style={styles.tags}>
-                {trip.inclusions.map(item => (
+                {inclusions.map(item => (
                   <Text key={item} style={styles.tag}>
                     {item}
                   </Text>
