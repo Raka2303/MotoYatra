@@ -1,3 +1,5 @@
+import type { NavigatorScreenParams } from '@react-navigation/native';
+
 export type AuthStackParamList = {
   Phone: undefined;
   Otp: { phone: string };
@@ -10,6 +12,7 @@ export type MainTabParamList = {
 };
 
 export type SignedInStackParamList = {
-  Tabs: undefined;
+  Tabs: NavigatorScreenParams<MainTabParamList> | undefined;
   EditProfile: undefined;
+  TripDetails: { tripId: string };
 };

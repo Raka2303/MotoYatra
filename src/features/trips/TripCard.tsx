@@ -1,11 +1,11 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { TripCardData, TripDifficulty } from '@/lib/database.types';
 import { formatPrice, formatTripDates, formatTripLength } from '@/lib/format';
 import { colors, fonts, radius } from '@/theme';
 import { TripBanner } from './TripBanner';
 
-const DIFFICULTY: Record<TripDifficulty, string> = {
+export const DIFFICULTY: Record<TripDifficulty, string> = {
   easy: 'Easy',
   moderate: 'Moderate',
   advanced: 'Advanced',
@@ -20,7 +20,13 @@ export function seatsLabel(
   return `${trip.seats_left} of ${trip.seats} seats left`;
 }
 
-export function TripCard({ trip }: { trip: TripCardData }) {
+export function TripCard({
+  trip,
+  onPress,
+}: {
+  trip: TripCardData;
+  onPress?: () => void;
+}) {
   const length = formatTripLength(trip.start_date, trip.end_date);
   const dates = formatTripDates(trip.start_date, trip.end_date);
   const seats = seatsLabel(trip);
@@ -29,9 +35,10 @@ export function TripCard({ trip }: { trip: TripCardData }) {
   const difficulty = DIFFICULTY[trip.difficulty];
 
   return (
-    <View
-      style={styles.card}
-      accessible
+    <Pressable
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      accessibilityRole="button"
+      onPress={onPress}
       accessibilityLabel={`${trip.title}. ${route}. ${dates}, ${length}. ${difficulty}. ${price}. ${seats}.`}
     >
       <TripBanner
@@ -57,7 +64,7 @@ export function TripCard({ trip }: { trip: TripCardData }) {
           <Text style={styles.metaText}>{difficulty}</Text>
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -69,6 +76,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSoft,
     overflow: 'hidden',
   },
+  pressed: { opacity: 0.85 },
   pill: {
     position: 'absolute',
     top: 12,

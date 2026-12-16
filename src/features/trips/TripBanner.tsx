@@ -19,12 +19,17 @@ function paletteFor(seed: string) {
   return PALETTES[Math.abs(hash) % PALETTES.length];
 }
 
-type Props = { seed: string; peaks: boolean; children?: React.ReactNode };
+type Props = {
+  seed: string;
+  peaks: boolean;
+  height?: number;
+  children?: React.ReactNode;
+};
 
-export function TripBanner({ seed, peaks, children }: Props) {
+export function TripBanner({ seed, peaks, height = 128, children }: Props) {
   const p = paletteFor(seed);
   return (
-    <View style={[styles.banner, { backgroundColor: p.sky }]}>
+    <View style={[styles.banner, { height, backgroundColor: p.sky }]}>
       <Svg
         width="100%"
         height="100%"
@@ -72,5 +77,5 @@ export function TripBanner({ seed, peaks, children }: Props) {
 }
 
 const styles = StyleSheet.create({
-  banner: { height: 128, overflow: 'hidden' },
+  banner: { overflow: 'hidden' },
 });

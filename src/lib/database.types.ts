@@ -31,6 +31,12 @@ export interface Profile {
   updated_at: string;
 }
 
+export interface ItineraryDay {
+  day: string;
+  title: string;
+  note?: string;
+}
+
 export interface Trip {
   id: string;
   organiser_id: string;
@@ -48,6 +54,9 @@ export interface Trip {
   region: string | null;
   route_summary: string | null;
   difficulty: TripDifficulty;
+  distance_km: number | null;
+  inclusions: string[];
+  itinerary_outline: ItineraryDay[];
   created_at: string;
   updated_at: string;
 }
@@ -65,4 +74,14 @@ export interface Registration {
   requested_at: string;
   decided_at: string | null;
   paid_at: string | null;
+}
+
+export interface TripPrivateDetails {
+  trip_id: string;
+  itinerary: string | null;
+  meeting_point_name: string | null;
+  meeting_lat: number | null;
+  meeting_lng: number | null;
+  packing_list: string | null;
+  contact_info: string | null;
 }

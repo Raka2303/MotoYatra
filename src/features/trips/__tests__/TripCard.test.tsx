@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 import type { TripCardData } from '@/lib/database.types';
 import { TripCard } from '../TripCard';
@@ -21,6 +21,9 @@ const trip: TripCardData = {
   region: 'Himalaya',
   route_summary: 'Manali → Kaza → Chandratal → Shimla',
   difficulty: 'advanced',
+  distance_km: 1250,
+  inclusions: [],
+  itinerary_outline: [],
   created_at: '',
   updated_at: '',
 };
@@ -39,4 +42,11 @@ it('shows the trip summary like the mockup card', async () => {
 it('marks a full trip', async () => {
   await render(<TripCard trip={{ ...trip, seats_left: 0 }} />);
   expect(screen.getByText('Full')).toBeTruthy();
+});
+
+it('opens the trip when tapped', async () => {
+  const onPress = jest.fn();
+  await render(<TripCard trip={trip} onPress={onPress} />);
+  await fireEvent.press(screen.getByRole('button'));
+  expect(onPress).toHaveBeenCalled();
 });

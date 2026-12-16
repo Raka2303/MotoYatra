@@ -1,4 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -12,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { selectUser } from '@/features/auth/authSlice';
 import type { RegistrationStatus } from '@/lib/database.types';
 import { formatTripDates } from '@/lib/format';
+import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { daysUntil, splitMyTrips, useMyTrips, type MyTrip } from './myTripsApi';
@@ -47,13 +49,25 @@ function startsIn(days: number): string {
   return days === 0 ? 'Starts today' : 'On the road';
 }
 
-function TripRow({ item, past }: { item: MyTrip; past: boolean }) {
+function TripRow({
+  item,
+  past,
+  onPress,
+}: {
+  item: MyTrip;
+  past: boolean;
+  onPress: () => void;
+}) {
   const badge =
     past && item.status === 'paid'
       ? { label: 'Completed', bg: colors.divider, fg: colors.textBody }
       : BADGE[item.status];
   return (
-    <View style={styles.card}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+    >
       <View style={styles.cardTop}>
         <Text
           style={[styles.badge, { backgroundColor: badge.bg, color: badge.fg }]}
@@ -71,13 +85,14 @@ function TripRow({ item, past }: { item: MyTrip; past: boolean }) {
         {formatTripDates(item.trip.start_date, item.trip.end_date)} · From{' '}
         {item.trip.start_city}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
 export function MyTripsScreen() {
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<SignedInStackParamList>>();
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data = [], isLoading } = useMyTrips(userId);
   const [tab, setTab] = useState<'upcoming' | 'past'>('upcoming');
@@ -123,7 +138,14 @@ export function MyTripsScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
           {list.map(item => (
-            <TripRow key={item.id} item={item} past={tab === 'past'} />
+            <TripRow
+              key={item.id}
+              item={item}
+              past={tab === 'past'}
+              onPress={() =>
+                navigation.navigate('TripDetails', { tripId: item.trip.id })
+              }
+            />
           ))}
           {tab === 'past' && !past.length ? (
             <Text style={styles.empty}>
@@ -142,7 +164,9 @@ export function MyTripsScreen() {
               </Text>
               <Pressable
                 accessibilityRole="link"
-                onPress={() => navigation.navigate('Discover' as never)}
+                onPress={() =>
+                  navigation.navigate('Tabs', { screen: 'Discover' })
+                }
                 style={styles.promoLink}
               >
                 <Text style={styles.promoLinkText}>Discover trips →</Text>
@@ -182,6 +206,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.lg,
     gap: 14,
   },
+  pressed: { opacity: 0.85 },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.xl,

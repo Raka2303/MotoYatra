@@ -14,6 +14,7 @@ import { ProfileFormScreen } from '@/features/profile/ProfileFormScreen';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
 import { DiscoverScreen } from '@/features/trips/DiscoverScreen';
 import { MyTripsScreen } from '@/features/trips/MyTripsScreen';
+import { TripDetailsScreen } from '@/features/trips/TripDetailsScreen';
 import { useAppSelector } from '@/store';
 import { colors, fonts } from '@/theme';
 import type {
@@ -107,6 +108,11 @@ function SignedIn({ userId }: { userId: string }) {
         name="EditProfile"
         component={ProfileFormScreen}
         options={{ title: 'Edit profile' }}
+      />
+      <SignedInStack.Screen
+        name="TripDetails"
+        component={TripDetailsScreen}
+        options={{ headerShown: false }}
       />
     </SignedInStack.Navigator>
   );

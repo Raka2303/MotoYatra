@@ -1,3 +1,5 @@
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -15,6 +17,7 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { selectUser } from '@/features/auth/authSlice';
 import { useMyProfile } from '@/features/profile/api';
+import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { filterTrips, regionsOf, useUpcomingTrips } from './api';
@@ -22,6 +25,8 @@ import { TripCard } from './TripCard';
 
 export function DiscoverScreen() {
   const insets = useSafeAreaInsets();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<SignedInStackParamList>>();
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data: profile } = useMyProfile(userId);
   const {
@@ -113,7 +118,14 @@ export function DiscoverScreen() {
         <FlatList
           data={visible}
           keyExtractor={trip => trip.id}
-          renderItem={({ item }) => <TripCard trip={item} />}
+          renderItem={({ item }) => (
+            <TripCard
+              trip={item}
+              onPress={() =>
+                navigation.navigate('TripDetails', { tripId: item.id })
+              }
+            />
+          )}
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={Separator}
           refreshControl={
