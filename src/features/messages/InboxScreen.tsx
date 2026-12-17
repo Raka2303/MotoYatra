@@ -63,11 +63,9 @@ export function InboxScreen({ navigation }: Props) {
         </Text>
       }
       renderItem={({ item }) => (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${item.other_name}, ${item.trip_title}${
-            item.unread ? `, ${item.unread} unread` : ''
-          }`}
+        <InboxRow
+          chat={item}
+          userId={userId}
           onPress={() =>
             navigation.navigate('DirectChat', {
               chatId: item.chat_id,
@@ -75,34 +73,59 @@ export function InboxScreen({ navigation }: Props) {
               tripTitle: item.trip_title,
             })
           }
-          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-        >
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials(item.other_name)}</Text>
-          </View>
-          <View style={styles.text}>
-            <View style={styles.top}>
-              <Text style={styles.name} numberOfLines={1}>
-                {item.other_name}
-              </Text>
-              <Text style={typography.label}>{timeAgo(item.last_at)}</Text>
-            </View>
-            <Text style={typography.label} numberOfLines={1}>
-              {item.trip_title}
-            </Text>
-            <View style={styles.top}>
-              <Text
-                style={[styles.preview, item.unread > 0 && styles.unread]}
-                numberOfLines={1}
-              >
-                {inboxPreview(item, userId)}
-              </Text>
-              <UnreadBadge count={item.unread} />
-            </View>
-          </View>
-        </Pressable>
+        />
       )}
     />
+  );
+}
+
+/** One private chat in a list: who, which trip, last message, unread. */
+export function InboxRow({
+  chat: item,
+  userId,
+  onPress,
+  showTrip = true,
+}: {
+  chat: InboxChat;
+  userId: string;
+  onPress: () => void;
+  showTrip?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${item.other_name}, ${item.trip_title}${
+        item.unread ? `, ${item.unread} unread` : ''
+      }`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <View style={styles.avatar}>
+        <Text style={styles.avatarText}>{initials(item.other_name)}</Text>
+      </View>
+      <View style={styles.text}>
+        <View style={styles.top}>
+          <Text style={styles.name} numberOfLines={1}>
+            {item.other_name}
+          </Text>
+          <Text style={typography.label}>{timeAgo(item.last_at)}</Text>
+        </View>
+        {showTrip ? (
+          <Text style={typography.label} numberOfLines={1}>
+            {item.trip_title}
+          </Text>
+        ) : null}
+        <View style={styles.top}>
+          <Text
+            style={[styles.preview, item.unread > 0 && styles.unread]}
+            numberOfLines={1}
+          >
+            {inboxPreview(item, userId)}
+          </Text>
+          <UnreadBadge count={item.unread} />
+        </View>
+      </View>
+    </Pressable>
   );
 }
 
