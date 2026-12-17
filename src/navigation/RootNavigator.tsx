@@ -11,7 +11,6 @@ import { OtpScreen } from '@/features/auth/OtpScreen';
 import { PhoneScreen } from '@/features/auth/PhoneScreen';
 import { ChatScreen } from '@/features/chat/ChatScreen';
 import { DirectChatScreen } from '@/features/messages/DirectChatScreen';
-import { TripRidersScreen } from '@/features/messages/TripRidersScreen';
 import { InboxScreen } from '@/features/messages/InboxScreen';
 import { TripChatsScreen } from '@/features/organiser/TripChatsScreen';
 import { useMyOrganiser } from '@/features/organiser/api';
@@ -28,6 +27,7 @@ import { useMyProfile } from '@/features/profile/api';
 import { ProfileFormScreen } from '@/features/profile/ProfileFormScreen';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
 import { DiscoverScreen } from '@/features/trips/DiscoverScreen';
+import { YourTripScreen } from '@/features/trips/YourTripScreen';
 import { MyTripsScreen } from '@/features/trips/MyTripsScreen';
 import { TripDetailsScreen } from '@/features/trips/TripDetailsScreen';
 import type { UserRole } from '@/lib/database.types';
@@ -169,9 +169,9 @@ function SignedInApp({ role }: { role: UserRole }) {
         options={({ route }) => ({ title: route.params.name })}
       />
       <SignedInStack.Screen
-        name="TripRiders"
-        component={TripRidersScreen}
-        options={{ title: 'Riders on this trip' }}
+        name="YourTrip"
+        component={YourTripScreen}
+        options={({ route }) => ({ title: route.params.title })}
       />
       {role === 'organiser' ? (
         <>

@@ -111,7 +111,7 @@ Private chats between two people on a trip live in `direct_chats` and `direct_me
 - When someone leaves the trip or is blocked, the chat stays readable but closes for new messages. The database checks the rules on every message.
 - Chats start through `open_direct_chat(trip, person)`. The Messages inbox (the chat icon on My trips and Trips) comes from `my_direct_chats()`.
 
-Riders reach fellow riders from **Riders on this trip** (the "N other riders going" row on My trips). It comes from `trip_riders(trip)`, shows only first name, city and bike, and lists incoming message requests first.
+Riders reach fellow riders on **Your trip**, which opens when a rider taps a trip in Discover or My trips. It shows the trip at a glance (status, dates, distance, riders going, meet-up point for paid riders), the organiser, message requests and the other riders. Full itinerary and booking stay on Trip details. The rider list comes from `trip_riders(trip)`, appears once the rider is approved, and shows only first name, city and bike.
 
 The rules live in `supabase/migrations/20261217110000_direct_messages.sql` and `20261217120000_chat_requests.sql`, and `npm run db:test` checks them.
 

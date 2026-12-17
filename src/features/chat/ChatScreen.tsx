@@ -116,7 +116,7 @@ export function ChatScreen({ route, navigation }: Props) {
           }),
         onError: e =>
           e instanceof ChatError && e.code === 'needs_request'
-            ? navigation.navigate('TripRiders', {
+            ? navigation.navigate('YourTrip', {
                 tripId,
                 title: trip?.title ?? '',
               })
