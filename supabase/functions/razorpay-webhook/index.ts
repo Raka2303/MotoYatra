@@ -2,10 +2,10 @@
 // finish after the rider closed the app. Set the URL and secret in the
 // Razorpay dashboard: Settings > Webhooks, event "payment.captured".
 import { capturePayment } from '../_shared/capture.ts';
-import { adminClient, json } from '../_shared/http.ts';
+import { adminClient, json, withErrors } from '../_shared/http.ts';
 import { readConfig, verifyWebhookSignature } from '../_shared/razorpay.ts';
 
-Deno.serve(async (req) => {
+Deno.serve(withErrors(async (req) => {
   const config = readConfig((name) => Deno.env.get(name));
   const raw = await req.text();
   const signature = req.headers.get('X-Razorpay-Signature') ?? '';
@@ -26,4 +26,4 @@ Deno.serve(async (req) => {
     }
   }
   return json({ ok: true });
-});
+}));

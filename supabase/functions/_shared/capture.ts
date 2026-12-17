@@ -1,5 +1,5 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { type PaymentsConfig, refundPayment } from './razorpay.ts';
+import { ensureCaptured, type PaymentsConfig, refundPayment } from './razorpay.ts';
 
 export type CaptureResult =
   | { status: 'paid'; registrationId: string }
@@ -16,6 +16,16 @@ export async function capturePayment(
   orderId: string,
   paymentId: string,
 ): Promise<CaptureResult> {
+  const { data: order } = await admin
+    .from('payments')
+    .select('amount_paise')
+    .eq('provider_order_id', orderId)
+    .maybeSingle();
+  if (!order) {
+    throw new Error(`Unknown order ${orderId}`);
+  }
+  await ensureCaptured(config, paymentId, orderId, order.amount_paise);
+
   const { data, error } = await admin.rpc('mark_payment_captured', { p_order_id: orderId, p_payment_id: paymentId });
   if (!error) {
     return { status: 'paid', registrationId: data.id };

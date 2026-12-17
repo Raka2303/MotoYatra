@@ -73,11 +73,11 @@ function authHeader(config: PaymentsConfig): string {
   return `Basic ${btoa(`${config.keyId}:${config.keySecret}`)}`;
 }
 
-async function call<T>(config: PaymentsConfig, path: string, body: unknown): Promise<T> {
+async function call<T>(config: PaymentsConfig, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`https://api.razorpay.com/v1${path}`, {
-    method: 'POST',
+    method: body === undefined ? 'GET' : 'POST',
     headers: { Authorization: authHeader(config), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   const json = await res.json();
   if (!res.ok) {
@@ -111,4 +111,32 @@ export function refundPayment(config: PaymentsConfig, paymentId: string, amountP
     return Promise.resolve({ id: `rfnd_sim_${crypto.randomUUID().slice(0, 12)}`, amount: amountPaise });
   }
   return call<Refund>(config, `/payments/${paymentId}/refund`, { amount: amountPaise, speed: 'normal' });
+}
+
+export type RazorpayPayment = { id: string; order_id: string; amount: number; status: string };
+
+/**
+ * Makes sure Razorpay has captured the payment. If the account isn't set to
+ * capture automatically, a successful checkout leaves the payment
+ * "authorized"; it can't be refunded (and is auto-refunded by Razorpay after
+ * a few days) until we capture it.
+ */
+export async function ensureCaptured(
+  config: PaymentsConfig,
+  paymentId: string,
+  orderId: string,
+  amountPaise: number,
+): Promise<void> {
+  if (config.simulate || paymentId.startsWith('pay_sim_')) {
+    return;
+  }
+  const payment = await call<RazorpayPayment>(config, `/payments/${paymentId}`);
+  if (payment.order_id !== orderId || payment.amount !== amountPaise) {
+    throw new Error('Payment does not match the order');
+  }
+  if (payment.status === 'authorized') {
+    await call(config, `/payments/${paymentId}/capture`, { amount: amountPaise, currency: 'INR' });
+  } else if (payment.status !== 'captured') {
+    throw new Error(`Payment is ${payment.status}, not captured`);
+  }
 }
