@@ -105,3 +105,31 @@ export function formatDateTime(date: Date): string {
     h < 12 ? 'am' : 'pm'
   }`;
 }
+
+/** "4:30 pm" in India time. */
+export function formatTime(iso: string): string {
+  const ist = new Date(new Date(iso).getTime() + 330 * 60_000);
+  const h = ist.getUTCHours();
+  const m = String(ist.getUTCMinutes()).padStart(2, '0');
+  return `${h % 12 === 0 ? 12 : h % 12}:${m} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** India-time calendar day of a timestamp, e.g. "2026-12-17". */
+export function istDay(iso: string | Date): string {
+  const t = typeof iso === 'string' ? new Date(iso) : iso;
+  return new Date(t.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+/** "Today", "Yesterday" or "17 Dec" (India time), for chat day separators. */
+export function chatDayLabel(iso: string, now = new Date()): string {
+  const day = istDay(iso);
+  const today = istDay(now);
+  if (day === today) {
+    return 'Today';
+  }
+  if (day === istDay(new Date(now.getTime() - 86_400_000))) {
+    return 'Yesterday';
+  }
+  const [, m, d] = day.split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]}`;
+}

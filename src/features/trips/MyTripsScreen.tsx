@@ -11,6 +11,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { selectUser } from '@/features/auth/authSlice';
+import { chatAccess, useUnreadCounts } from '@/features/chat/api';
+import { UnreadBadge } from '@/features/chat/ChatEntry';
+import { Icon } from '@/components/Icon';
 import type { RegistrationStatus } from '@/lib/database.types';
 import { formatTripDates } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
@@ -52,12 +55,17 @@ function startsIn(days: number): string {
 function TripRow({
   item,
   past,
+  unread,
   onPress,
+  onOpenChat,
 }: {
   item: MyTrip;
   past: boolean;
+  unread?: number;
   onPress: () => void;
+  onOpenChat: () => void;
 }) {
+  const chat = past ? 'none' : chatAccess(false, item);
   const badge =
     past && item.status === 'paid'
       ? { label: 'Completed', bg: colors.divider, fg: colors.textBody }
@@ -85,6 +93,23 @@ function TripRow({
         {formatTripDates(item.trip.start_date, item.trip.end_date)} · From{' '}
         {item.trip.start_city}
       </Text>
+      {chat !== 'none' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            unread ? `Open trip chat, ${unread} unread` : 'Open trip chat'
+          }
+          onPress={onOpenChat}
+          style={styles.chatRow}
+          hitSlop={4}
+        >
+          <Icon name="chat" size={18} color={colors.primary} />
+          <Text style={styles.chatLabel}>
+            {chat === 'full' ? 'Trip chat' : 'Announcements'}
+          </Text>
+          <UnreadBadge count={unread} />
+        </Pressable>
+      ) : null}
     </Pressable>
   );
 }
@@ -95,6 +120,7 @@ export function MyTripsScreen() {
     useNavigation<NativeStackNavigationProp<SignedInStackParamList>>();
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data = [], isLoading } = useMyTrips(userId);
+  const { data: unread } = useUnreadCounts(userId);
   const [tab, setTab] = useState<'upcoming' | 'past'>('upcoming');
   const { upcoming, past } = splitMyTrips(data);
   const list = tab === 'upcoming' ? upcoming : past;
@@ -142,8 +168,15 @@ export function MyTripsScreen() {
               key={item.id}
               item={item}
               past={tab === 'past'}
+              unread={unread?.[item.trip.id]}
               onPress={() =>
                 navigation.navigate('TripDetails', { tripId: item.trip.id })
+              }
+              onOpenChat={() =>
+                navigation.navigate('Chat', {
+                  tripId: item.trip.id,
+                  title: item.trip.title,
+                })
               }
             />
           ))}
@@ -214,6 +247,21 @@ const styles = StyleSheet.create({
     gap: 6,
     borderWidth: 1,
     borderColor: colors.borderSoft,
+  },
+  chatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
+  },
+  chatLabel: {
+    flex: 1,
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.primary,
   },
   cardTop: {
     flexDirection: 'row',

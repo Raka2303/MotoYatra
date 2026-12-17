@@ -150,6 +150,38 @@ select pg_temp.check((select status from public.respond_to_request(
   'organiser can waitlist');
 reset role;
 
+-- Trip chat: announcements and unread counts
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into public.messages (trip_id, body, kind) values ('10000000-0000-0000-0000-000000000001', 'Pay by Friday', 'announcement');
+select pg_temp.check((select count(*) from public.messages) = 2, 'organiser posts an announcement and reads the chat');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+do $$ begin
+  insert into public.messages (trip_id, body, kind) values ('10000000-0000-0000-0000-000000000001', 'fake', 'announcement');
+  raise exception 'FAILED: rider posted an announcement';
+exception when insufficient_privilege then raise notice 'ok - rider cannot post an announcement';
+end $$;
+select pg_temp.check((select unread from public.chat_unread_counts()
+  where trip_id = '10000000-0000-0000-0000-000000000001') = 1, 'paid rider: unread counts others'' messages only');
+select public.mark_chat_read('10000000-0000-0000-0000-000000000001');
+select pg_temp.check((select count(*) from public.chat_unread_counts()) = 0, 'marking read clears the unread count');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select pg_temp.check((select count(*) from public.messages) = 1
+  and (select kind from public.messages limit 1) = 'announcement', 'approved unpaid rider sees announcements only');
+select pg_temp.check((select unread from public.chat_unread_counts()) = 1, 'approved unpaid rider gets an unread announcement');
+select public.mark_chat_read('10000000-0000-0000-0000-000000000001');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select pg_temp.check((select count(*) from public.messages) = 0, 'waitlisted rider sees no chat or announcements');
+do $$ begin
+  perform public.mark_chat_read('10000000-0000-0000-0000-000000000001');
+  raise exception 'FAILED: non-member marked chat read';
+exception when insufficient_privilege then raise notice 'ok - non-member cannot mark chat read';
+end $$;
+select pg_temp.check((select count(*) from public.chat_reads) = 0, 'members only see their own read markers');
+reset role;
+
 -- Payments
 insert into public.trips (id, organiser_id, title, start_date, end_date, start_city, price_paise, seats, status)
   values ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000a',

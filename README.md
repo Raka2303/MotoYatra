@@ -89,6 +89,17 @@ With `PAYMENTS_SIMULATE=true` (the default in the example) no Razorpay account i
 
 Payouts to organisers' bank accounts (Razorpay Route) are not wired yet: they need MotoYatra's business KYC on Razorpay first.
 
+## Trip chat
+
+Each trip has a group chat in `messages`, with live updates through Supabase Realtime.
+
+- The organiser and paid riders can read and post.
+- Approved riders who haven't paid yet see only announcements, so organisers can reach them before payment.
+- Only the organiser can post an announcement ("Message all riders" on Manage trip). The latest one is pinned at the top of the chat.
+- `chat_reads` stores when each person last opened a chat. `chat_unread_counts()` powers the unread badges on My trips, Trip details and the organiser's trip cards.
+
+The rules live in `supabase/migrations/20261217100000_trip_chat.sql`, and `npm run db:test` checks them.
+
 ## Scripts
 
 | Command                               | What it does                                      |

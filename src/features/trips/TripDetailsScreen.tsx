@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { Button } from '@/components/Button';
 import { selectUser } from '@/features/auth/authSlice';
+import { chatAccess, useUnreadCounts } from '@/features/chat/api';
+import { ChatEntry } from '@/features/chat/ChatEntry';
 import { useCancelBooking, useRefundQuote } from '@/features/payments/api';
 import { formatPrice, formatTripDates, initials } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
@@ -47,6 +49,7 @@ export function TripDetailsScreen({ route, navigation }: Props) {
     registration?.status === 'paid',
   );
   const cancelBooking = useCancelBooking(tripId, userId);
+  const { data: unread } = useUnreadCounts(userId);
 
   if (isLoading) {
     return (
@@ -81,6 +84,7 @@ export function TripDetailsScreen({ route, navigation }: Props) {
     trip.price_paise,
   );
   const isPaid = registration?.status === 'paid';
+  const chat = chatAccess(isOrganiser, registration ?? null);
 
   function askToCancel() {
     const back = refundQuote ?? 0;
@@ -170,6 +174,21 @@ export function TripDetailsScreen({ route, navigation }: Props) {
               }
             />
           </View>
+
+          {chat !== 'none' ? (
+            <ChatEntry
+              title={chat === 'full' ? 'Trip chat' : 'Announcements'}
+              note={
+                chat === 'full'
+                  ? 'Talk to the organiser and your group'
+                  : 'Updates from the organiser before you pay'
+              }
+              unread={unread?.[tripId]}
+              onPress={() =>
+                navigation.navigate('Chat', { tripId, title: trip.title })
+              }
+            />
+          ) : null}
 
           <View style={styles.organiser}>
             <View style={styles.organiserAvatar}>

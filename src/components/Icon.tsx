@@ -13,7 +13,10 @@ export type IconName =
   | 'motorcycle'
   | 'flag'
   | 'wallet'
-  | 'plus';
+  | 'plus'
+  | 'chat'
+  | 'megaphone'
+  | 'send';
 
 type Props = {
   name: IconName;
@@ -78,6 +81,24 @@ export function Icon({
           <Rect x="3" y="6" width="18" height="14" rx="2" {...common} />
           <Path d="M3 10h18M16 15h2" {...common} />
         </>
+      )}
+      {name === 'chat' && (
+        <Path
+          d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"
+          {...common}
+        />
+      )}
+      {name === 'megaphone' && (
+        <>
+          <Path
+            d="M3 10v4a1 1 0 0 0 1 1h2l8 4V5L6 9H4a1 1 0 0 0-1 1z"
+            {...common}
+          />
+          <Path d="M18 9a4 4 0 0 1 0 6M7 15l1 5h3l-1-4" {...common} />
+        </>
+      )}
+      {name === 'send' && (
+        <Path d="M4 12 20 4l-6 16-3-7z M11 13l9-9" {...common} />
       )}
       {name === 'plus' && <Path d="M12 5v14M5 12h14" {...common} />}
       {name === 'chevron-right' && <Path d="m9 18 6-6-6-6" {...common} />}

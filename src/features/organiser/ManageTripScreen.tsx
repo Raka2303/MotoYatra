@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { Badge, SegmentedTabs, SwitchRow } from '@/components/Controls';
 import { selectUser } from '@/features/auth/authSlice';
+import { useUnreadCounts } from '@/features/chat/api';
+import { ChatEntry } from '@/features/chat/ChatEntry';
 import { useTrip } from '@/features/trips/tripDetailsApi';
 import type { TripStatus } from '@/lib/database.types';
 import { formatTripDates, initials, timeAgo } from '@/lib/format';
@@ -70,6 +72,8 @@ export function ManageTripScreen({ route, navigation }: Props) {
   const full = !!trip && trip.seats_left <= 0;
   const riders = [...groups.approved, ...groups.paid];
   const verified = organiser?.kyc_status === 'approved';
+  const { data: unread } = useUnreadCounts(userId);
+  const hasChat = !!trip && trip.status !== 'draft';
 
   const act = (request: TripRequest, action: Action) =>
     respond.mutate({ registrationId: request.id, decision: action.decision });
@@ -144,6 +148,34 @@ export function ManageTripScreen({ route, navigation }: Props) {
           {setStatus.error ? (
             <Text style={styles.error}>{setStatus.error.message}</Text>
           ) : null}
+        </View>
+      ) : null}
+
+      {trip && hasChat ? (
+        <View style={styles.chatBlock}>
+          <ChatEntry
+            title="Trip chat"
+            note="You and your paid riders"
+            unread={unread?.[tripId]}
+            onPress={() =>
+              navigation.navigate('Chat', { tripId, title: trip.title })
+            }
+          />
+          <SmallButton
+            label="Message all riders"
+            primary
+            onPress={() =>
+              navigation.navigate('Chat', {
+                tripId,
+                title: trip.title,
+                announce: true,
+              })
+            }
+          />
+          <Text style={typography.caption}>
+            Announcements reach paid riders and approved riders who haven't paid
+            yet.
+          </Text>
         </View>
       ) : null}
 
@@ -440,6 +472,7 @@ export function RequestCard({
 }
 
 const styles = StyleSheet.create({
+  chatBlock: { gap: spacing.sm },
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingTop: spacing.md, gap: 18 },
   flex: { flex: 1 },
