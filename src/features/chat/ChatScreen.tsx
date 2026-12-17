@@ -19,7 +19,7 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { Composer, ComposerNote } from './Composer';
 import { selectUser } from '@/features/auth/authSlice';
-import { useOpenDirectChat } from '@/features/messages/api';
+import { ChatError, useOpenDirectChat } from '@/features/messages/api';
 import { useMyRegistration, useTrip } from '@/features/trips/tripDetailsApi';
 import type { ChatMessage } from '@/lib/database.types';
 import { chatDayLabel, formatTime, istDay } from '@/lib/format';
@@ -114,7 +114,13 @@ export function ChatScreen({ route, navigation }: Props) {
             name,
             tripTitle: trip?.title ?? '',
           }),
-        onError: e => Alert.alert('Private message', e.message),
+        onError: e =>
+          e instanceof ChatError && e.code === 'needs_request'
+            ? navigation.navigate('TripRiders', {
+                tripId,
+                title: trip?.title ?? '',
+              })
+            : Alert.alert('Private message', e.message),
       },
     );
   }

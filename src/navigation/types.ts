@@ -34,4 +34,6 @@ export type SignedInStackParamList = {
   /** The Messages inbox: one-to-one chats. */
   Messages: undefined;
   DirectChat: { chatId: string; name: string; tripTitle: string };
+  /** Rider: the other riders going on a trip, with message requests. */
+  TripRiders: { tripId: string; title: string };
 };

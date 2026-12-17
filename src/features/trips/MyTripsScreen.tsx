@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { selectUser } from '@/features/auth/authSlice';
 import { chatAccess, useUnreadCounts } from '@/features/chat/api';
 import { UnreadBadge } from '@/features/chat/ChatEntry';
+import { useRiderCounts } from '@/features/messages/api';
 import { MessagesButton } from '@/features/messages/MessagesButton';
 import { Icon } from '@/components/Icon';
 import type { RegistrationStatus } from '@/lib/database.types';
@@ -57,15 +58,22 @@ function TripRow({
   item,
   past,
   unread,
+  riders,
   onPress,
   onOpenChat,
+  onOpenRiders,
 }: {
   item: MyTrip;
   past: boolean;
   unread?: number;
+  /** Other riders going; undefined when I'm not going (yet). */
+  riders?: number;
   onPress: () => void;
   onOpenChat: () => void;
+  onOpenRiders: () => void;
 }) {
+  const showRiders =
+    !past && riders !== undefined && ['approved', 'paid'].includes(item.status);
   const chat = past ? 'none' : chatAccess(false, item);
   const badge =
     past && item.status === 'paid'
@@ -111,6 +119,22 @@ function TripRow({
           <UnreadBadge count={unread} />
         </Pressable>
       ) : null}
+      {showRiders ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onOpenRiders}
+          style={styles.chatRow}
+          hitSlop={4}
+        >
+          <Icon name="users" size={18} color={colors.primary} />
+          <Text style={styles.chatLabel}>
+            {riders
+              ? `${riders} other ${riders === 1 ? 'rider' : 'riders'} going`
+              : 'Riders on this trip'}
+          </Text>
+          <Icon name="chevron-right" size={18} color={colors.textFaint} />
+        </Pressable>
+      ) : null}
     </Pressable>
   );
 }
@@ -122,6 +146,7 @@ export function MyTripsScreen() {
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data = [], isLoading } = useMyTrips(userId);
   const { data: unread } = useUnreadCounts(userId);
+  const { data: riderCounts } = useRiderCounts(userId);
   const [tab, setTab] = useState<'upcoming' | 'past'>('upcoming');
   const { upcoming, past } = splitMyTrips(data);
   const list = tab === 'upcoming' ? upcoming : past;
@@ -173,11 +198,18 @@ export function MyTripsScreen() {
               item={item}
               past={tab === 'past'}
               unread={unread?.[item.trip.id]}
+              riders={riderCounts?.[item.trip.id]}
               onPress={() =>
                 navigation.navigate('TripDetails', { tripId: item.trip.id })
               }
               onOpenChat={() =>
                 navigation.navigate('Chat', {
+                  tripId: item.trip.id,
+                  title: item.trip.title,
+                })
+              }
+              onOpenRiders={() =>
+                navigation.navigate('TripRiders', {
                   tripId: item.trip.id,
                   title: item.trip.title,
                 })

@@ -20,6 +20,7 @@ const chat = (extra: Partial<InboxChat> = {}): InboxChat => ({
   unread: 2,
   can_send: true,
   blocked_by_me: false,
+  request: 'none',
   ...extra,
 });
 
@@ -27,6 +28,7 @@ let mockInbox: InboxChat[] = [];
 let mockMessages: DirectMessage[] = [];
 const mockSend = jest.fn();
 const mockBlock = jest.fn();
+const mockRespond = jest.fn();
 jest.mock('../api', () => {
   const actual = jest.requireActual('../api');
   return {
@@ -36,6 +38,8 @@ jest.mock('../api', () => {
     useMarkDirectRead: jest.fn(),
     useSendDirect: () => ({ mutate: mockSend, isPending: false }),
     useSetBlocked: () => ({ mutate: mockBlock, isPending: false }),
+    useChatStatusLive: jest.fn(),
+    useRespondChatRequest: () => ({ mutate: mockRespond, isPending: false }),
   };
 });
 
@@ -78,6 +82,12 @@ describe('inbox helpers', () => {
     );
     expect(totalUnread([chat(), chat({ chat_id: 'dm-2', unread: 3 })])).toBe(5);
     expect(totalUnread(undefined)).toBe(0);
+    expect(inboxPreview(chat({ request: 'received' }), 'priya')).toBe(
+      'Message request: See you in Manali',
+    );
+    expect(
+      inboxPreview(chat({ request: 'sent', last_sender_id: 'priya' }), 'priya'),
+    ).toBe('Request sent, waiting for reply');
   });
 });
 
@@ -118,5 +128,29 @@ describe('DirectChatScreen', () => {
       otherId: 'ananya',
       blocked: false,
     });
+  });
+
+  it('lets the receiver accept or decline a message request', async () => {
+    mockInbox = [chat({ request: 'received', can_send: false })];
+    await renderDirect();
+    expect(screen.queryByLabelText('Message')).toBeNull();
+    expect(screen.getByText(/Ananya wants to chat with you/)).toBeTruthy();
+    await fireEvent.press(screen.getByText('Accept'));
+    expect(mockRespond).toHaveBeenCalledWith(
+      { chatId: 'dm-1', accept: true, tripId: 'trip-1' },
+      expect.anything(),
+    );
+    await fireEvent.press(screen.getByText('Decline'));
+    expect(mockRespond).toHaveBeenLastCalledWith(
+      { chatId: 'dm-1', accept: false, tripId: 'trip-1' },
+      expect.anything(),
+    );
+  });
+
+  it('tells the sender to wait until the request is accepted', async () => {
+    mockInbox = [chat({ request: 'sent', can_send: false })];
+    await renderDirect();
+    expect(screen.queryByLabelText('Message')).toBeNull();
+    expect(screen.getByText(/Request sent/)).toBeTruthy();
   });
 });

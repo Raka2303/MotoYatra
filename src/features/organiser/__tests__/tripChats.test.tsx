@@ -21,6 +21,7 @@ const chat = (extra: Partial<InboxChat>): InboxChat => ({
   unread: 1,
   can_send: true,
   blocked_by_me: false,
+  request: 'none',
   ...extra,
 });
 
