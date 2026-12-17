@@ -14,7 +14,7 @@ import { Badge, SegmentedTabs, SwitchRow } from '@/components/Controls';
 import { selectUser } from '@/features/auth/authSlice';
 import { useUnreadCounts } from '@/features/chat/api';
 import { ChatIconButton } from '@/features/chat/ChatEntry';
-import { useOpenDirectChat } from '@/features/messages/api';
+import { useInbox, useOpenDirectChat } from '@/features/messages/api';
 import { useTrip } from '@/features/trips/tripDetailsApi';
 import type { TripStatus } from '@/lib/database.types';
 import { formatTripDates, initials, timeAgo } from '@/lib/format';
@@ -76,19 +76,25 @@ export function ManageTripScreen({ route, navigation }: Props) {
   const verified = organiser?.kyc_status === 'approved';
   const { data: unread } = useUnreadCounts(userId);
   const hasChat = !!trip && trip.status !== 'draft';
-  const groupUnread = unread?.[tripId];
+  const { data: inbox } = useInbox(userId);
+  const chatUnread =
+    (unread?.[tripId] ?? 0) +
+    (inbox ?? [])
+      .filter(c => c.trip_id === tripId)
+      .reduce((sum, c) => sum + c.unread, 0);
 
-  // Group chat lives in the header's top-right corner.
+  // The trip's chats (group chat first, then private chats) open from the
+  // header's top-right corner.
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: hasChat
         ? () => (
             <ChatIconButton
-              label="Trip chat"
-              unread={groupUnread}
+              label="Trip chats"
+              unread={chatUnread}
               size={36}
               onPress={() =>
-                navigation.navigate('Chat', {
+                navigation.navigate('TripChats', {
                   tripId,
                   title: trip?.title ?? route.params.title,
                 })
@@ -100,7 +106,7 @@ export function ManageTripScreen({ route, navigation }: Props) {
   }, [
     navigation,
     hasChat,
-    groupUnread,
+    chatUnread,
     tripId,
     trip?.title,
     route.params.title,
@@ -455,41 +461,53 @@ export function RequestCard({
   const underCc = !!minCc && (!cc || cc < minCc);
   return (
     <View style={styles.card}>
-      <View style={styles.riderRow}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials(name)}</Text>
-        </View>
-        <View style={styles.riderText}>
-          <Text style={typography.bodyStrong}>{name}</Text>
-          <Text style={typography.caption}>
-            {[rider?.city, `asked ${timeAgo(request.requested_at)}`]
-              .filter(Boolean)
-              .join(' · ')}
+      <View style={styles.cardTop}>
+        <View style={styles.cardInfo}>
+          <View style={styles.riderRow}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{initials(name)}</Text>
+            </View>
+            <View style={styles.riderText}>
+              <Text style={typography.bodyStrong}>{name}</Text>
+              <Text style={typography.caption}>
+                {[rider?.city, `asked ${timeAgo(request.requested_at)}`]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+            </View>
+          </View>
+          {badge ? (
+            <View style={styles.badgeRow}>
+              <Badge label={badge.label} tone={badge.tone} />
+            </View>
+          ) : null}
+          <Text style={styles.bike}>
+            {bike || 'No bike added'}
+            {cc ? ` · ${cc} cc` : ''}
           </Text>
+          {underCc ? (
+            <Text style={styles.warning}>
+              Below this trip's minimum of {minCc} cc
+            </Text>
+          ) : null}
+          {request.status === 'paid' && rider?.phone ? (
+            <Text style={typography.caption}>Phone: {rider.phone}</Text>
+          ) : null}
+          {request.status === 'paid' && rider?.emergency_contact_phone ? (
+            <Text style={typography.caption}>
+              Emergency: {rider.emergency_contact_name ?? 'Contact'} ·{' '}
+              {rider.emergency_contact_phone}
+            </Text>
+          ) : null}
         </View>
-        {badge ? <Badge label={badge.label} tone={badge.tone} /> : null}
         {onMessage ? (
-          <ChatIconButton label={`Message ${name}`} onPress={onMessage} />
+          <ChatIconButton
+            label={`Message ${name}`}
+            onPress={onMessage}
+            size={52}
+          />
         ) : null}
       </View>
-      <Text style={styles.bike}>
-        {bike || 'No bike added'}
-        {cc ? ` · ${cc} cc` : ''}
-      </Text>
-      {underCc ? (
-        <Text style={styles.warning}>
-          Below this trip's minimum of {minCc} cc
-        </Text>
-      ) : null}
-      {request.status === 'paid' && rider?.phone ? (
-        <Text style={typography.caption}>Phone: {rider.phone}</Text>
-      ) : null}
-      {request.status === 'paid' && rider?.emergency_contact_phone ? (
-        <Text style={typography.caption}>
-          Emergency: {rider.emergency_contact_name ?? 'Contact'} ·{' '}
-          {rider.emergency_contact_phone}
-        </Text>
-      ) : null}
       {note ? <Text style={typography.caption}>{note}</Text> : null}
       {actions.length ? (
         <View style={styles.actions}>
@@ -574,6 +592,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSoft,
   },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cardInfo: { flex: 1, gap: 8 },
+  badgeRow: { flexDirection: 'row' },
   riderRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: {
     width: 44,

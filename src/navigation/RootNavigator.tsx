@@ -12,6 +12,7 @@ import { PhoneScreen } from '@/features/auth/PhoneScreen';
 import { ChatScreen } from '@/features/chat/ChatScreen';
 import { DirectChatScreen } from '@/features/messages/DirectChatScreen';
 import { InboxScreen } from '@/features/messages/InboxScreen';
+import { TripChatsScreen } from '@/features/organiser/TripChatsScreen';
 import { useMyOrganiser } from '@/features/organiser/api';
 import { BecomeOrganiserScreen } from '@/features/organiser/BecomeOrganiserScreen';
 import { EditTripScreen } from '@/features/organiser/EditTripScreen';
@@ -172,6 +173,11 @@ function SignedInApp({ role }: { role: UserRole }) {
             name="ManageTrip"
             component={ManageTripScreen}
             options={({ route }) => ({ title: route.params.title })}
+          />
+          <SignedInStack.Screen
+            name="TripChats"
+            component={TripChatsScreen}
+            options={{ title: 'Trip chats' }}
           />
           <SignedInStack.Screen
             name="TripForm"

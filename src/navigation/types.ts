@@ -29,6 +29,8 @@ export type SignedInStackParamList = {
   Receipt: { tripId: string; registrationId: string; notice?: string };
   /** announce: organiser tapped "New announcement", so start in announcement mode. */
   Chat: { tripId: string; title: string; announce?: boolean };
+  /** Organiser: a trip's group chat (pinned first) and its private chats. */
+  TripChats: { tripId: string; title: string };
   /** The Messages inbox: one-to-one chats. */
   Messages: undefined;
   DirectChat: { chatId: string; name: string; tripTitle: string };
