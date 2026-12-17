@@ -185,6 +185,10 @@ export function YourTripScreen({ route, navigation }: Props) {
   }
 
   const badge = status ? BADGE[status] : null;
+  // Not on the trip (or no longer): booking is the main thing to do here.
+  const canBook =
+    !isOrganiser &&
+    (!status || ['rejected', 'cancelled', 'refunded'].includes(status));
   const organiserUnread =
     inbox?.find(c => c.trip_id === tripId && c.other_id === trip.organiser_id)
       ?.unread ?? 0;
@@ -245,23 +249,28 @@ export function YourTripScreen({ route, navigation }: Props) {
               </Text>
             </View>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => navigation.navigate('TripDetails', { tripId })}
-            style={({ pressed }) => [
-              styles.detailsButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.detailsText}>
-              {going || isOrganiser
-                ? 'Full itinerary & trip details'
-                : status
-                ? 'Trip details'
-                : 'Trip details & book a seat'}
-            </Text>
-            <Icon name="chevron-right" size={16} color={colors.text} />
-          </Pressable>
+          {canBook ? (
+            <Button
+              title="Trip details & book a seat"
+              onPress={() => navigation.navigate('TripDetails', { tripId })}
+            />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('TripDetails', { tripId })}
+              style={({ pressed }) => [
+                styles.detailsButton,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.detailsText}>
+                {going || isOrganiser
+                  ? 'Full itinerary & trip details'
+                  : 'Trip details'}
+              </Text>
+              <Icon name="chevron-right" size={16} color={colors.text} />
+            </Pressable>
+          )}
         </View>
 
         <Text style={styles.section}>ORGANISER</Text>
