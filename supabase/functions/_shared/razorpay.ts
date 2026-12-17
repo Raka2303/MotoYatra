@@ -94,7 +94,14 @@ async function call<T>(config: PaymentsConfig, path: string, body?: unknown): Pr
     // Not JSON; the raw text goes in the error below.
   }
   if (!res.ok) {
-    console.error('razorpay', method, path, res.status, text.slice(0, 500));
+    console.error(
+      'razorpay',
+      method,
+      path,
+      body === undefined ? '' : JSON.stringify(body),
+      res.status,
+      text.slice(0, 500),
+    );
     const e = json?.error;
     const detail = [e?.description, e?.field && `field: ${e.field}`, e?.reason && `reason: ${e.reason}`]
       .filter(Boolean)
@@ -128,7 +135,10 @@ export function refundPayment(config: PaymentsConfig, paymentId: string, amountP
   if (config.simulate || paymentId.startsWith('pay_sim_')) {
     return Promise.resolve({ id: `rfnd_sim_${crypto.randomUUID().slice(0, 12)}`, amount: amountPaise });
   }
-  return call<Refund>(config, `/payments/${paymentId}/refund`, { amount: amountPaise, speed: 'normal' });
+  // Send only the amount. A normal (5-7 day) refund is the default; passing
+  // `speed` explicitly got a bare "invalid request sent" from Razorpay on a
+  // test-mode wallet payment that the Dashboard refunded fine.
+  return call<Refund>(config, `/payments/${paymentId}/refund`, { amount: Math.round(amountPaise) });
 }
 
 export type RazorpayPayment = { id: string; order_id: string; amount: number; status: string };
