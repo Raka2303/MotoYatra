@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { Button } from '@/components/Button';
 import { selectUser } from '@/features/auth/authSlice';
+import { useCancelBooking, useRefundQuote } from '@/features/payments/api';
 import { formatPrice, formatTripDates, initials } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
@@ -40,6 +42,11 @@ export function TripDetailsScreen({ route, navigation }: Props) {
   const isMember = isOrganiser || registration?.status === 'paid';
   const { data: privateDetails } = usePrivateDetails(tripId, isMember);
   const requestToJoin = useRequestToJoin(tripId, userId);
+  const { data: refundQuote } = useRefundQuote(
+    registration?.id,
+    registration?.status === 'paid',
+  );
+  const cancelBooking = useCancelBooking(tripId, userId);
 
   if (isLoading) {
     return (
@@ -67,7 +74,33 @@ export function TripDetailsScreen({ route, navigation }: Props) {
   // Older local databases may not have these columns yet; treat them as empty.
   const outline = trip.itinerary_outline ?? [];
   const inclusions = trip.inclusions ?? [];
-  const booking = bookingState(registration, trip.seats_left, isOrganiser);
+  const booking = bookingState(
+    registration,
+    trip.seats_left,
+    isOrganiser,
+    trip.price_paise,
+  );
+  const isPaid = registration?.status === 'paid';
+
+  function askToCancel() {
+    const back = refundQuote ?? 0;
+    Alert.alert(
+      'Cancel your seat?',
+      back > 0
+        ? `You'll get ${formatPrice(
+            back,
+          )} back under this trip's cancellation policy.`
+        : "Under this trip's cancellation policy you won't get a refund now.",
+      [
+        { text: 'Keep my seat', style: 'cancel' },
+        {
+          text: 'Cancel seat',
+          style: 'destructive',
+          onPress: () => cancelBooking.mutate(registration!.id),
+        },
+      ],
+    );
+  }
   const eyebrow = [trip.region, DIFFICULTY[trip.difficulty]]
     .filter(Boolean)
     .join(' · ')
@@ -257,8 +290,12 @@ export function TripDetailsScreen({ route, navigation }: Props) {
           </View>
           <Button
             title={booking.label}
-            onPress={() => requestToJoin.mutate()}
-            disabled={!booking.canRequest}
+            onPress={() =>
+              booking.canPay
+                ? navigation.navigate('Payment', { tripId })
+                : requestToJoin.mutate()
+            }
+            disabled={!booking.canRequest && !booking.canPay}
             loading={requestToJoin.isPending}
             style={styles.barButton}
           />
@@ -267,6 +304,45 @@ export function TripDetailsScreen({ route, navigation }: Props) {
           <Text style={styles.error}>{requestToJoin.error.message}</Text>
         ) : booking.note ? (
           <Text style={styles.note}>{booking.note}</Text>
+        ) : null}
+        {isPaid ? (
+          <View style={styles.paidLinks}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                navigation.navigate('Receipt', {
+                  tripId,
+                  registrationId: registration!.id,
+                })
+              }
+              hitSlop={8}
+            >
+              <Text style={styles.link}>View receipt</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={askToCancel}
+              disabled={cancelBooking.isPending}
+              hitSlop={8}
+            >
+              <Text style={styles.cancelLink}>
+                {cancelBooking.isPending ? 'Cancelling…' : 'Cancel my seat'}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {cancelBooking.error ? (
+          <Text style={styles.error}>{cancelBooking.error.message}</Text>
+        ) : null}
+        {cancelBooking.data ? (
+          <Text style={styles.note}>
+            Seat cancelled.{' '}
+            {cancelBooking.data.refundPaise > 0
+              ? `${formatPrice(
+                  cancelBooking.data.refundPaise,
+                )} will reach your account in 5 to 7 working days.`
+              : ''}
+          </Text>
         ) : null}
       </View>
     </View>
@@ -404,6 +480,18 @@ const styles = StyleSheet.create({
   barButton: { flex: 1 },
   price: { fontFamily: fonts.headingBold, fontSize: 22, color: colors.text },
   note: { ...typography.caption, textAlign: 'center' },
+  paidLinks: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: spacing.lg,
+    marginTop: 6,
+  },
+  link: { fontFamily: fonts.semibold, fontSize: 14, color: colors.primary },
+  cancelLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.danger,
+  },
   error: {
     color: colors.danger,
     fontFamily: fonts.regular,

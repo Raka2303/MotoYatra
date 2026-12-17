@@ -17,6 +17,8 @@ import { OrganiseScreen } from '@/features/organiser/OrganiseScreen';
 import { OrganiserProfileScreen } from '@/features/organiser/OrganiserProfileScreen';
 import { PayoutsScreen } from '@/features/organiser/PayoutsScreen';
 import { TripFormScreen } from '@/features/organiser/TripFormScreen';
+import { PaymentScreen } from '@/features/payments/PaymentScreen';
+import { ReceiptScreen } from '@/features/payments/ReceiptScreen';
 import { useMyProfile } from '@/features/profile/api';
 import { ProfileFormScreen } from '@/features/profile/ProfileFormScreen';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
@@ -131,6 +133,20 @@ function SignedInApp({ role }: { role: UserRole }) {
         name="TripDetails"
         component={TripDetailsScreen}
         options={{ headerShown: false }}
+      />
+      <SignedInStack.Screen
+        name="Payment"
+        component={PaymentScreen}
+        options={{ title: 'Confirm and pay' }}
+      />
+      <SignedInStack.Screen
+        name="Receipt"
+        component={ReceiptScreen}
+        options={{
+          title: 'Receipt',
+          headerBackVisible: false,
+          gestureEnabled: false,
+        }}
       />
       {role === 'organiser' ? (
         <>

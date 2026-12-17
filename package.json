@@ -16,7 +16,8 @@
     "db:reset": "supabase db reset",
     "db:test": "psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/access_rules.sql",
     "db:types": "supabase gen types typescript --local > src/lib/supabase.generated.ts",
-    "prepare": "husky"
+    "prepare": "husky",
+    "functions": "supabase functions serve --env-file supabase/functions/.env"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^3.2.1",
@@ -30,6 +31,7 @@
     "react": "19.3.0",
     "react-native": "0.89.1",
     "react-native-config": "^1.7.2",
+    "react-native-razorpay": "^3.0.0",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-screens": "^4.31.0",
     "react-native-svg": "^15.16.2",

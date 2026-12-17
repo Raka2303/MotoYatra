@@ -14,6 +14,7 @@ import { DateField, fromIsoDate, toIsoDate } from '@/components/DateField';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { selectUser } from '@/features/auth/authSlice';
+import { useCancelTrip } from '@/features/payments/api';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
@@ -38,6 +39,7 @@ export function EditTripScreen({ route, navigation }: Props) {
   const { data: existing, isLoading } = useTripForEdit(tripId);
   const save = useSaveTrip(userId);
   const setStatus = useSetTripStatus(userId);
+  const cancel = useCancelTrip(userId);
   const [values, setValues] = useState<TripFormValues>(emptyTripForm);
   const [errors, setErrors] = useState<TripErrors>({});
 
@@ -85,17 +87,18 @@ export function EditTripScreen({ route, navigation }: Props) {
   function cancelTrip() {
     Alert.alert(
       'Cancel this trip?',
-      'Riders who asked to join will see it as cancelled. This can’t be undone.',
+      paidSeats > 0
+        ? `All ${paidSeats} paid ${
+            paidSeats === 1 ? 'rider gets' : 'riders get'
+          } a full refund, and open requests are closed. This can’t be undone.`
+        : 'Riders who asked to join will see it as cancelled. This can’t be undone.',
       [
         { text: 'Keep trip', style: 'cancel' },
         {
           text: 'Cancel trip',
           style: 'destructive',
           onPress: () =>
-            setStatus.mutate(
-              { tripId, status: 'cancelled' },
-              { onSuccess: () => navigation.popToTop() },
-            ),
+            cancel.mutate(tripId, { onSuccess: () => navigation.popToTop() }),
         },
       ],
     );
@@ -238,22 +241,26 @@ export function EditTripScreen({ route, navigation }: Props) {
 
       {trip.status !== 'cancelled' && trip.status !== 'completed' ? (
         <View style={styles.danger}>
-          {paidSeats === 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={cancelTrip}
-              style={styles.dangerButton}
-            >
-              <Text style={styles.dangerText}>Cancel this trip</Text>
-            </Pressable>
-          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            onPress={cancelTrip}
+            disabled={cancel.isPending}
+            style={styles.dangerButton}
+          >
+            <Text style={styles.dangerText}>
+              {cancel.isPending
+                ? 'Cancelling and refunding…'
+                : 'Cancel this trip'}
+            </Text>
+          </Pressable>
           <Text style={typography.caption}>
             {paidSeats === 0
               ? 'No one has paid yet, so there is nothing to refund.'
-              : `${paidSeats} ${
-                  paidSeats === 1 ? 'rider has' : 'riders have'
-                } paid. Cancelling with refunds arrives with online payments.`}
+              : 'All riders get a full refund if you cancel.'}
           </Text>
+          {cancel.error ? (
+            <Text style={styles.error}>{cancel.error.message}</Text>
+          ) : null}
         </View>
       ) : null}
     </Screen>

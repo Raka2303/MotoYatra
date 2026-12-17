@@ -94,3 +94,14 @@ export function timeAgo(iso: string, now = new Date()): string {
   const days = Math.round(hours / 24);
   return `${days} ${days === 1 ? 'day' : 'days'} ago`;
 }
+
+/** "17 Dec, 4:30 pm" in India time, for payment deadlines and receipts. */
+export function formatDateTime(date: Date): string {
+  const ist = new Date(date.getTime() + 330 * 60_000);
+  const h = ist.getUTCHours();
+  const m = String(ist.getUTCMinutes()).padStart(2, '0');
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${ist.getUTCDate()} ${MONTHS[ist.getUTCMonth()]}, ${hour12}:${m} ${
+    h < 12 ? 'am' : 'pm'
+  }`;
+}

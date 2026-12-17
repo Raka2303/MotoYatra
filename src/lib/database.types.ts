@@ -81,6 +81,31 @@ export interface Registration {
   requested_at: string;
   decided_at: string | null;
   paid_at: string | null;
+  /** Approved riders must pay before this, or the seat is released. */
+  payment_due_at: string | null;
+  waiver_accepted_at: string | null;
+}
+
+export type PaymentStatus =
+  | 'created'
+  | 'captured'
+  | 'failed'
+  | 'refunded'
+  | 'partially_refunded';
+
+export interface Payment {
+  id: string;
+  registration_id: string;
+  provider: string;
+  provider_order_id: string;
+  provider_payment_id: string | null;
+  amount_paise: number;
+  commission_paise: number;
+  status: PaymentStatus;
+  refund_amount_paise: number;
+  provider_refund_id: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface TripPrivateDetails {
