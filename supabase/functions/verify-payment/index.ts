@@ -1,10 +1,10 @@
 // Called by the app after Razorpay checkout succeeds. Checks the signature
 // with the key secret (which the app never sees), then marks the seat paid.
 import { capturePayment } from '../_shared/capture.ts';
-import { adminClient, callingUser, corsHeaders, fail, json } from '../_shared/http.ts';
+import { adminClient, callingUser, corsHeaders, fail, json, withErrors } from '../_shared/http.ts';
 import { readConfig, verifyPaymentSignature } from '../_shared/razorpay.ts';
 
-Deno.serve(async (req) => {
+Deno.serve(withErrors(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -37,4 +37,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return fail((e as Error).message, 500);
   }
-});
+}));

@@ -1,8 +1,8 @@
 // A rider cancels a paid seat. The refund follows the trip's cancellation policy.
-import { adminClient, callingUser, corsHeaders, fail, json } from '../_shared/http.ts';
-import { readConfig, refundPayment } from '../_shared/razorpay.ts';
+import { adminClient, callingUser, corsHeaders, fail, json, withErrors } from '../_shared/http.ts';
+import { ensureCaptured, readConfig, refundPayment } from '../_shared/razorpay.ts';
 
-Deno.serve(async (req) => {
+Deno.serve(withErrors(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -26,26 +26,43 @@ Deno.serve(async (req) => {
   }
   const { data: pay } = await admin
     .from('payments')
-    .select('id, provider_payment_id')
+    .select('id, provider_order_id, provider_payment_id, amount_paise')
     .eq('registration_id', reg.id)
     .eq('status', 'captured')
-    .single();
-  const { data: quote, error } = await admin.rpc('refund_quote', { p_registration_id: reg.id });
-  if (error || pay === null) {
-    return fail(error?.message ?? 'Payment not found', 500);
+    .maybeSingle();
+
+  if (!pay) {
+    // Marked paid without an in-app payment (sample data, or paid outside the app):
+    // nothing to refund here, just free the seat.
+    await admin.from('registrations').update({ status: 'cancelled', decided_at: new Date().toISOString() }).eq(
+      'id',
+      reg.id,
+    );
+    return json({ refundPaise: 0 });
   }
-  const refundPaise = Number(quote ?? 0);
-  let refundId: string | null = null;
-  if (refundPaise > 0) {
-    refundId = (await refundPayment(config, pay.provider_payment_id, refundPaise)).id;
+
+  try {
+    const { data: quote, error } = await admin.rpc('refund_quote', { p_registration_id: reg.id });
+    if (error) {
+      throw new Error(error.message);
+    }
+    const refundPaise = Number(quote ?? 0);
+    let refundId: string | null = null;
+    if (refundPaise > 0) {
+      await ensureCaptured(config, pay.provider_payment_id, pay.provider_order_id, pay.amount_paise);
+      refundId = (await refundPayment(config, pay.provider_payment_id, refundPaise)).id;
+    }
+    const { error: recordError } = await admin.rpc('record_refund', {
+      p_payment_id: pay.id,
+      p_refund_paise: refundPaise,
+      p_refund_id: refundId,
+    });
+    if (recordError) {
+      throw new Error(recordError.message);
+    }
+    return json({ refundPaise });
+  } catch (e) {
+    console.error('cancel-booking failed', reg.id, (e as Error).message);
+    return fail(`Couldn't cancel: ${(e as Error).message}`, 502);
   }
-  const { error: recordError } = await admin.rpc('record_refund', {
-    p_payment_id: pay.id,
-    p_refund_paise: refundPaise,
-    p_refund_id: refundId,
-  });
-  if (recordError) {
-    return fail(recordError.message, 500);
-  }
-  return json({ refundPaise });
-});
+}));

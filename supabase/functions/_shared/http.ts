@@ -32,3 +32,15 @@ export async function callingUser(req: Request, admin: SupabaseClient): Promise<
   const { data } = await admin.auth.getUser(token);
   return data.user ?? null;
 }
+
+/** Turns an unexpected error into { error } JSON, so the app can show what went wrong. */
+export function withErrors(handler: (req: Request) => Promise<Response>): (req: Request) => Promise<Response> {
+  return async (req) => {
+    try {
+      return await handler(req);
+    } catch (e) {
+      console.error(new URL(req.url).pathname, e);
+      return fail((e as Error).message ?? 'Unexpected error', 500);
+    }
+  };
+}

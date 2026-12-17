@@ -1,9 +1,9 @@
 // Starts a payment: checks the rider's seat is approved and still held,
 // records the waiver, and creates a Razorpay order for the trip price.
-import { adminClient, callingUser, corsHeaders, fail, json } from '../_shared/http.ts';
+import { adminClient, callingUser, corsHeaders, fail, json, withErrors } from '../_shared/http.ts';
 import { createOrder, readConfig } from '../_shared/razorpay.ts';
 
-Deno.serve(async (req) => {
+Deno.serve(withErrors(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -85,4 +85,4 @@ Deno.serve(async (req) => {
     simulate: config.simulate,
     description: trip.title,
   });
-});
+}));

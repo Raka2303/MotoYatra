@@ -19,14 +19,31 @@ export async function callFunction<T>(
   const { data, error } = await supabase.functions.invoke(name, { body });
   if (error) {
     if (error instanceof FunctionsHttpError) {
-      const reply = await error.context.json().catch(() => null);
-      throw new Error(reply?.error ?? 'Something went wrong. Try again.');
+      throw new Error(await functionErrorMessage(error.context as Response));
     }
     throw new Error(
       'Could not reach MotoYatra. Check your connection and try again.',
     );
   }
   return data as T;
+}
+
+/** Pulls a readable message out of a failed function response. */
+export async function functionErrorMessage(res: Response): Promise<string> {
+  const text = await res.text().catch(() => '');
+  try {
+    const body = JSON.parse(text);
+    const message = body?.error ?? body?.message ?? body?.msg;
+    if (typeof message === 'string' && message) {
+      return message;
+    }
+  } catch {
+    // Not JSON: fall through to the raw text.
+  }
+  const detail = text.trim().slice(0, 200);
+  return detail
+    ? `Server error ${res.status}: ${detail}`
+    : `Server error ${res.status}. Try again.`;
 }
 
 export type Order = {

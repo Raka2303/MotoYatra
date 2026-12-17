@@ -157,3 +157,29 @@ describe('pay screen', () => {
     expect(confirmPayment).not.toHaveBeenCalled();
   });
 });
+
+describe('function errors', () => {
+  const { functionErrorMessage } = jest.requireActual('../api');
+  const res = (status: number, body: string) =>
+    ({ status, text: () => Promise.resolve(body) } as unknown as Response);
+
+  it('shows the server message', async () => {
+    expect(
+      await functionErrorMessage(res(400, '{"error":"Booking not found"}')),
+    ).toBe('Booking not found');
+    expect(
+      await functionErrorMessage(
+        res(500, '{"code":"BOOT_ERROR","message":"Function failed to start"}'),
+      ),
+    ).toBe('Function failed to start');
+  });
+
+  it('falls back to the status and raw text', async () => {
+    expect(await functionErrorMessage(res(502, 'Bad gateway'))).toBe(
+      'Server error 502: Bad gateway',
+    );
+    expect(await functionErrorMessage(res(500, ''))).toBe(
+      'Server error 500. Try again.',
+    );
+  });
+});

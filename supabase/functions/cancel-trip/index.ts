@@ -1,9 +1,9 @@
 // The organiser cancels a trip: every paid rider is refunded in full, and
 // everyone else's request is closed.
-import { adminClient, callingUser, corsHeaders, fail, json } from '../_shared/http.ts';
-import { readConfig, refundPayment } from '../_shared/razorpay.ts';
+import { adminClient, callingUser, corsHeaders, fail, json, withErrors } from '../_shared/http.ts';
+import { ensureCaptured, readConfig, refundPayment } from '../_shared/razorpay.ts';
 
-Deno.serve(async (req) => {
+Deno.serve(withErrors(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   const { data: paid } = await admin
     .from('payments')
     .select(
-      'id, provider_payment_id, amount_paise, refund_amount_paise, registration:registrations!inner(trip_id, status)',
+      'id, provider_order_id, provider_payment_id, amount_paise, refund_amount_paise, registration:registrations!inner(trip_id, status)',
     )
     .eq('registration.trip_id', trip.id)
     .eq('registration.status', 'paid')
@@ -42,6 +42,7 @@ Deno.serve(async (req) => {
   for (const pay of paid ?? []) {
     const due = pay.amount_paise - pay.refund_amount_paise;
     try {
+      await ensureCaptured(config, pay.provider_payment_id, pay.provider_order_id, pay.amount_paise);
       const refund = await refundPayment(config, pay.provider_payment_id, due);
       await admin.rpc('record_refund', {
         p_payment_id: pay.id,
@@ -65,4 +66,4 @@ Deno.serve(async (req) => {
     );
   }
   return json({ refunded: (paid ?? []).length });
-});
+}));
