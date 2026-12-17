@@ -24,6 +24,11 @@ jest.mock('@/features/trips/tripDetailsApi', () => ({
   useMyRegistration: () => ({ data: mockRegistration, isLoading: false }),
 }));
 
+const mockOpen = jest.fn();
+jest.mock('@/features/messages/api', () => ({
+  useOpenDirectChat: () => ({ mutate: mockOpen }),
+}));
+
 const mockSend = jest.fn();
 let mockMessages: ChatMessage[] = [];
 jest.mock('../api', () => {
@@ -56,7 +61,8 @@ const route = (announce?: boolean) => ({
   name: 'Chat' as const,
   params: { tripId: 'trip-1', title: 'Spiti Valley Circuit', announce },
 });
-const navigation = {} as never;
+const mockNavigate = jest.fn();
+const navigation = { navigate: mockNavigate } as never;
 const metrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
@@ -157,6 +163,22 @@ describe('ChatScreen', () => {
     expect(
       screen.queryByText('Send to all riders as an announcement'),
     ).toBeNull();
+  });
+
+  it('opens a private chat when you tap a name', async () => {
+    mockMessages = [msg(2, '2026-12-17T09:05:00Z', { body: 'See you there' })];
+    mockOpen.mockImplementation((_vars, { onSuccess }) => onSuccess('dm-1'));
+    await renderChat();
+    await fireEvent.press(screen.getByLabelText('Message Arjun privately'));
+    expect(mockOpen).toHaveBeenCalledWith(
+      { tripId: 'trip-1', otherId: 'rider-2' },
+      expect.anything(),
+    );
+    expect(mockNavigate).toHaveBeenCalledWith('DirectChat', {
+      chatId: 'dm-1',
+      name: 'Arjun',
+      tripTitle: 'Spiti Valley Circuit',
+    });
   });
 
   it('starts the organiser in announcement mode from "Message all riders"', async () => {

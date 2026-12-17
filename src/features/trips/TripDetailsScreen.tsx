@@ -15,6 +15,7 @@ import { Button } from '@/components/Button';
 import { selectUser } from '@/features/auth/authSlice';
 import { chatAccess, useUnreadCounts } from '@/features/chat/api';
 import { ChatEntry } from '@/features/chat/ChatEntry';
+import { useOpenDirectChat } from '@/features/messages/api';
 import { useCancelBooking, useRefundQuote } from '@/features/payments/api';
 import { formatPrice, formatTripDates, initials } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
@@ -50,6 +51,7 @@ export function TripDetailsScreen({ route, navigation }: Props) {
   );
   const cancelBooking = useCancelBooking(tripId, userId);
   const { data: unread } = useUnreadCounts(userId);
+  const openDirect = useOpenDirectChat();
 
   if (isLoading) {
     return (
@@ -85,6 +87,27 @@ export function TripDetailsScreen({ route, navigation }: Props) {
   );
   const isPaid = registration?.status === 'paid';
   const chat = chatAccess(isOrganiser, registration ?? null);
+  const canMessageOrganiser =
+    !isOrganiser &&
+    !!registration &&
+    ['requested', 'approved', 'waitlisted', 'paid'].includes(
+      registration.status,
+    );
+
+  function messageOrganiser() {
+    openDirect.mutate(
+      { tripId, otherId: trip!.organiser_id },
+      {
+        onSuccess: chatId =>
+          navigation.navigate('DirectChat', {
+            chatId,
+            name: trip!.organiser?.display_name ?? 'Organiser',
+            tripTitle: trip!.title,
+          }),
+        onError: e => Alert.alert('Message organiser', e.message),
+      },
+    );
+  }
 
   function askToCancel() {
     const back = refundQuote ?? 0;
@@ -227,6 +250,18 @@ export function TripDetailsScreen({ route, navigation }: Props) {
                   strokeLinejoin="round"
                 />
               </Svg>
+            ) : null}
+            {canMessageOrganiser ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Message ${organiserName}`}
+                onPress={messageOrganiser}
+                disabled={openDirect.isPending}
+                hitSlop={8}
+                style={styles.messageButton}
+              >
+                <Text style={styles.link}>Message</Text>
+              </Pressable>
             ) : null}
           </View>
 
@@ -504,6 +539,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.lg,
     marginTop: 6,
+  },
+  messageButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primaryTint,
   },
   link: { fontFamily: fonts.semibold, fontSize: 14, color: colors.primary },
   cancelLink: {

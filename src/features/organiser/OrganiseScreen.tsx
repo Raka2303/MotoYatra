@@ -16,6 +16,7 @@ import { Screen } from '@/components/Screen';
 import { selectUser } from '@/features/auth/authSlice';
 import { useUnreadCounts } from '@/features/chat/api';
 import { UnreadBadge } from '@/features/chat/ChatEntry';
+import { MessagesButton } from '@/features/messages/MessagesButton';
 import { formatTripDates } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
@@ -84,12 +85,20 @@ export function OrganiseScreen() {
         />
       }
     >
-      <Text style={typography.caption}>
-        {organiser?.display_name ?? 'Organiser'}
-      </Text>
-      <Text style={[typography.title, styles.title]} accessibilityRole="header">
-        Your trips
-      </Text>
+      <View style={styles.titleRow}>
+        <View>
+          <Text style={typography.caption}>
+            {organiser?.display_name ?? 'Organiser'}
+          </Text>
+          <Text
+            style={[typography.title, styles.title]}
+            accessibilityRole="header"
+          >
+            Your trips
+          </Text>
+        </View>
+        <MessagesButton />
+      </View>
 
       <View style={styles.stats}>
         <StatTile value={String(stats.liveTrips)} label="Live trips" />
@@ -219,6 +228,11 @@ export function OrganiserTripCard({
 }
 
 const styles = StyleSheet.create({
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   cardTopRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { marginTop: 2, marginBottom: spacing.md },
   stats: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },

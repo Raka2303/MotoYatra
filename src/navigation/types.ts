@@ -29,4 +29,7 @@ export type SignedInStackParamList = {
   Receipt: { tripId: string; registrationId: string; notice?: string };
   /** announce: organiser opened "Message all riders", so start in announcement mode. */
   Chat: { tripId: string; title: string; announce?: boolean };
+  /** The Messages inbox: one-to-one chats. */
+  Messages: undefined;
+  DirectChat: { chatId: string; name: string; tripTitle: string };
 };

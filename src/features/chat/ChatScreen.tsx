@@ -2,13 +2,13 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import {
@@ -17,7 +17,9 @@ import {
 } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
+import { Composer, ComposerNote } from './Composer';
 import { selectUser } from '@/features/auth/authSlice';
+import { useOpenDirectChat } from '@/features/messages/api';
 import { useMyRegistration, useTrip } from '@/features/trips/tripDetailsApi';
 import type { ChatMessage } from '@/lib/database.types';
 import { chatDayLabel, formatTime, istDay } from '@/lib/format';
@@ -34,15 +36,18 @@ import {
 
 type Props = NativeStackScreenProps<SignedInStackParamList, 'Chat'>;
 
-export const MAX_MESSAGE = 2000;
+type Timed = { id: number; created_at: string };
 
-type Row =
+export type Row<T extends Timed = ChatMessage> =
   | { type: 'day'; key: string; label: string }
-  | { type: 'message'; key: string; message: ChatMessage };
+  | { type: 'message'; key: string; message: T };
 
 /** Rows for an inverted list: newest first, with a day label above each day. */
-export function chatRows(messages: ChatMessage[], now = new Date()): Row[] {
-  const rows: Row[] = [];
+export function chatRows<T extends Timed>(
+  messages: T[],
+  now = new Date(),
+): Row<T>[] {
+  const rows: Row<T>[] = [];
   let day = '';
   for (const message of messages) {
     const d = istDay(message.created_at);
@@ -59,7 +64,7 @@ export function chatRows(messages: ChatMessage[], now = new Date()): Row[] {
   return rows.reverse();
 }
 
-export function ChatScreen({ route }: Props) {
+export function ChatScreen({ route, navigation }: Props) {
   const { tripId, announce } = route.params;
   const insets = useSafeAreaInsets();
   const userId = useAppSelector(selectUser)?.id ?? '';
@@ -81,6 +86,7 @@ export function ChatScreen({ route }: Props) {
   );
   useMarkChatRead(tripId, userId, list.length, access !== 'none');
   const send = useSendMessage(tripId);
+  const openDirect = useOpenDirectChat();
   const [draft, setDraft] = useState('');
   const [asAnnouncement, setAsAnnouncement] = useState(!!announce);
 
@@ -96,6 +102,21 @@ export function ChatScreen({ route }: Props) {
       return organiserName;
     }
     return names?.[message.sender_id] ?? 'Rider';
+  }
+
+  function messagePrivately(otherId: string, name: string) {
+    openDirect.mutate(
+      { tripId, otherId },
+      {
+        onSuccess: chatId =>
+          navigation.navigate('DirectChat', {
+            chatId,
+            name,
+            tripTitle: trip?.title ?? '',
+          }),
+        onError: e => Alert.alert('Private message', e.message),
+      },
+    );
   }
 
   function submit() {
@@ -179,13 +200,31 @@ export function ChatScreen({ route }: Props) {
                 mine={item.message.sender_id === userId}
                 name={senderName(item.message)}
                 fromOrganiser={item.message.sender_id === trip.organiser_id}
+                onPressName={() =>
+                  messagePrivately(
+                    item.message.sender_id,
+                    senderName(item.message),
+                  )
+                }
               />
             )
           }
         />
 
         {canPost ? (
-          <View style={styles.composer}>
+          <Composer
+            value={draft}
+            onChange={setDraft}
+            onSend={submit}
+            sending={send.isPending}
+            placeholder={
+              asAnnouncement && isOrganiser
+                ? 'Message all riders'
+                : 'Message the group'
+            }
+            sendLabel={asAnnouncement && isOrganiser ? 'Send to all' : 'Send'}
+            error={send.error?.message}
+          >
             {isOrganiser ? (
               <Pressable
                 accessibilityRole="checkbox"
@@ -202,69 +241,32 @@ export function ChatScreen({ route }: Props) {
                 </Text>
               </Pressable>
             ) : null}
-            <View style={styles.inputRow}>
-              <TextInput
-                style={styles.input}
-                value={draft}
-                onChangeText={setDraft}
-                placeholder={
-                  asAnnouncement && isOrganiser
-                    ? 'Message all riders'
-                    : 'Message the group'
-                }
-                placeholderTextColor={colors.textFaint}
-                multiline
-                maxLength={MAX_MESSAGE}
-                accessibilityLabel="Message"
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  asAnnouncement && isOrganiser ? 'Send to all' : 'Send'
-                }
-                onPress={submit}
-                disabled={!draft.trim() || send.isPending}
-                style={[
-                  styles.send,
-                  (!draft.trim() || send.isPending) && styles.sendDisabled,
-                ]}
-              >
-                {send.isPending ? (
-                  <ActivityIndicator color={colors.onDark} size="small" />
-                ) : (
-                  <Icon name="send" size={20} color={colors.onDark} />
-                )}
-              </Pressable>
-            </View>
-            {send.error ? (
-              <Text style={styles.error}>
-                Couldn't send: {send.error.message}
-              </Text>
-            ) : null}
-          </View>
+          </Composer>
         ) : (
-          <View style={styles.readOnly}>
-            <Text style={typography.caption}>
-              You'll join the group chat once you've paid for your seat. Until
-              then you'll see the organiser's announcements here.
-            </Text>
-          </View>
+          <ComposerNote>
+            You'll join the group chat once you've paid for your seat. Until
+            then you'll see the organiser's announcements here.
+          </ComposerNote>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-function MessageBubble({
+export function MessageBubble({
   message,
   mine,
   name,
   fromOrganiser,
+  onPressName,
 }: {
-  message: ChatMessage;
+  message: { body: string; created_at: string; kind?: ChatMessage['kind'] };
   mine: boolean;
-  name: string;
-  fromOrganiser: boolean;
+  /** Shown on other people's messages; leave out in a one-to-one chat. */
+  name?: string;
+  fromOrganiser?: boolean;
+  /** Tapping the sender's name, e.g. to message them privately. */
+  onPressName?: () => void;
 }) {
   const time = formatTime(message.created_at);
   if (message.kind === 'announcement') {
@@ -281,14 +283,21 @@ function MessageBubble({
       </View>
     );
   }
+  const label = name ? `${name}${fromOrganiser ? ' · Organiser' : ''}` : null;
   return (
     <View style={[styles.bubbleRow, mine && styles.bubbleRowMine]}>
       <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-        {mine ? null : (
-          <Text style={styles.sender}>
-            {name}
-            {fromOrganiser ? ' · Organiser' : ''}
-          </Text>
+        {mine || !label ? null : onPressName ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Message ${name} privately`}
+            onPress={onPressName}
+            hitSlop={6}
+          >
+            <Text style={styles.sender}>{label}</Text>
+          </Pressable>
+        ) : (
+          <Text style={styles.sender}>{label}</Text>
         )}
         <Text style={[styles.bodyText, mine && styles.mineText]}>
           {message.body}
@@ -368,15 +377,6 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   meta: { ...typography.label, flex: 1, textAlign: 'right' },
-  composer: {
-    backgroundColor: colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSoft,
-    paddingHorizontal: spacing.md,
-    paddingTop: 10,
-    paddingBottom: 10,
-    gap: 8,
-  },
   announceToggle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   check: {
     width: 20,
@@ -390,34 +390,4 @@ const styles = StyleSheet.create({
   checkOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   tick: { color: colors.onDark, fontSize: 13, fontFamily: fonts.semibold },
   announceLabel: { fontFamily: fonts.medium, fontSize: 13, color: colors.text },
-  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  input: {
-    ...typography.body,
-    flex: 1,
-    maxHeight: 120,
-    minHeight: 44,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
-    paddingHorizontal: 14,
-    paddingTop: 11,
-    paddingBottom: 11,
-  },
-  send: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendDisabled: { opacity: 0.4 },
-  error: { ...typography.caption, color: colors.danger },
-  readOnly: {
-    backgroundColor: colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSoft,
-    padding: spacing.md,
-  },
 });
