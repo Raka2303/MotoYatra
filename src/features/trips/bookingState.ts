@@ -1,17 +1,26 @@
 import type { Registration } from '@/lib/database.types';
+import { formatDateTime, formatPrice } from '@/lib/format';
 
 export type BookingState = {
   label: string;
   /** Shown under the price bar when there's something to explain. */
   note: string | null;
   canRequest: boolean;
+  /** Approved and inside the 24-hour window: the button opens payment. */
+  canPay?: boolean;
 };
 
 /** What the trip page's main button says, from the rider's registration. */
 export function bookingState(
-  registration: Pick<Registration, 'status'> | null | undefined,
+  registration:
+    | (Pick<Registration, 'status'> &
+        Partial<Pick<Registration, 'payment_due_at'>>)
+    | null
+    | undefined,
   seatsLeft: number,
   isOrganiser: boolean,
+  pricePaise = 0,
+  now: Date = new Date(),
 ): BookingState {
   if (isOrganiser) {
     return { label: 'You organise this trip', note: null, canRequest: false };
@@ -23,12 +32,26 @@ export function bookingState(
         note: 'The organiser will review your request.',
         canRequest: false,
       };
-    case 'approved':
+    case 'approved': {
+      const due = registration.payment_due_at
+        ? new Date(registration.payment_due_at)
+        : null;
+      if (due && due <= now) {
+        return {
+          label: seatsLeft > 0 ? 'Ask again' : 'Request a seat',
+          note: 'Your 24 hours to pay ran out, so the seat was released.',
+          canRequest: true,
+        };
+      }
       return {
-        label: 'Approved',
-        note: 'Payment opens here soon. Your seat is held for you.',
+        label: `Pay ${formatPrice(pricePaise)}`,
+        note: due
+          ? `You're approved. Your seat is held until ${formatDateTime(due)}.`
+          : "You're approved. Pay to confirm your seat.",
         canRequest: false,
+        canPay: true,
       };
+    }
     case 'waitlisted':
       return {
         label: 'On the waitlist',

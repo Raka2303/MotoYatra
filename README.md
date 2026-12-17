@@ -66,6 +66,29 @@ Run the access checks after any schema change, and before every release:
 npm run db:test
 ```
 
+## Payments (Razorpay)
+
+Approved riders pay from the trip page: **Pay ₹X** → review the cancellation policy and accept the rider waiver → Razorpay checkout (UPI, cards, netbanking) → receipt. The seat is held for 24 hours after approval; after that it frees up and the rider can ask again.
+
+The app never marks itself paid. Supabase Edge Functions in `supabase/functions/` do the money work with the service role:
+
+| Function           | What it does                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------- |
+| `create-order`     | Checks the seat is approved and still held, records the waiver, creates the Razorpay order              |
+| `verify-payment`   | Checks Razorpay's signature with the key secret, then marks the registration paid                       |
+| `razorpay-webhook` | Same, for payments that finish after the app closed (Razorpay Dashboard → Webhooks, `payment.captured`) |
+| `cancel-booking`   | Rider cancels a paid seat; refund follows the trip's policy (`refund_for_policy` in the database)       |
+| `cancel-trip`      | Organiser cancels; every paid rider is refunded in full                                                 |
+
+**Run them locally:**
+
+1. `cp supabase/functions/.env.example supabase/functions/.env`
+2. `npm run functions` (with local Supabase already running)
+
+With `PAYMENTS_SIMULATE=true` (the default in the example) no Razorpay account is needed: orders and payments are fake and no money moves. To use Razorpay test mode, put your test Key ID and Key Secret in that file and set `PAYMENTS_SIMULATE=false`. The native checkout needs a rebuild after installing: `cd ios && pod install`, then `npm run ios` / `npm run android`.
+
+Payouts to organisers' bank accounts (Razorpay Route) are not wired yet: they need MotoYatra's business KYC on Razorpay first.
+
 ## Scripts
 
 | Command                               | What it does                                      |

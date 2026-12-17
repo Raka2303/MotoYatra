@@ -150,4 +150,71 @@ select pg_temp.check((select status from public.respond_to_request(
   'organiser can waitlist');
 reset role;
 
+-- Payments
+insert into public.trips (id, organiser_id, title, start_date, end_date, start_city, price_paise, seats, status)
+  values ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000a',
+          'Payment loop', '2027-06-10', '2027-06-12', 'Pune', 2500000, 1, 'published');
+insert into public.registrations (id, trip_id, rider_id, status) values
+  ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000c', 'approved');
+select pg_temp.check((select payment_due_at > now() + interval '23 hours' from public.registrations
+  where id = '20000000-0000-0000-0000-000000000001'), 'approval starts a 24-hour payment window');
+insert into public.payments (id, registration_id, provider_order_id, amount_paise, commission_paise)
+  values ('30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'order_test_1', 2500000, 125000);
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+do $$ begin
+  perform public.mark_payment_captured('order_test_1', 'pay_fake');
+  raise exception 'FAILED: rider marked own payment captured';
+exception when insufficient_privilege then raise notice 'ok - rider cannot mark a payment captured';
+end $$;
+do $$ begin
+  perform public.record_refund('30000000-0000-0000-0000-000000000001', 1, 'x');
+  raise exception 'FAILED: rider recorded a refund';
+exception when insufficient_privilege then raise notice 'ok - rider cannot record a refund';
+end $$;
+reset role;
+
+set local role service_role;
+select pg_temp.check((select status from public.mark_payment_captured('order_test_1', 'pay_test_1')) = 'paid',
+  'server marks the registration paid after payment');
+select pg_temp.check((select status from public.mark_payment_captured('order_test_1', 'pay_test_1')) = 'paid',
+  'marking paid twice is harmless');
+reset role;
+select pg_temp.check((select status = 'captured' and provider_payment_id = 'pay_test_1' from public.payments
+  where id = '30000000-0000-0000-0000-000000000001'), 'payment recorded as captured');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select pg_temp.check((select count(*) from public.payments where id = '30000000-0000-0000-0000-000000000001') = 1,
+  'rider sees own payment (receipt)');
+select pg_temp.check(public.refund_quote('20000000-0000-0000-0000-000000000001') is not null, 'rider gets a refund quote');
+reset role;
+
+select pg_temp.check(public.refund_for_policy('standard', 1000, '2027-06-10', '2027-05-01') = 1000, 'standard: full refund 30+ days out');
+select pg_temp.check(public.refund_for_policy('standard', 1000, '2027-06-10', '2027-06-01') = 500, 'standard: half refund inside 30 days');
+select pg_temp.check(public.refund_for_policy('flexible', 1000, '2027-06-10', '2027-05-20') = 1000, 'flexible: full refund 15+ days out');
+select pg_temp.check(public.refund_for_policy('flexible', 1000, '2027-06-10', '2027-06-01') = 0, 'flexible: nothing inside 15 days');
+select pg_temp.check(public.refund_for_policy('no_refunds', 1000, '2027-06-10', '2027-01-01') = 0, 'no_refunds: nothing');
+select pg_temp.check(public.refund_for_policy('standard', 1000, '2027-06-10', '2027-06-11') = 0, 'no refund after the start');
+
+set local role service_role;
+select pg_temp.check((select status from public.record_refund('30000000-0000-0000-0000-000000000001', 1250000, 'rfnd_1')) = 'refunded',
+  'refund frees the registration');
+reset role;
+select pg_temp.check((select status from public.payments where id = '30000000-0000-0000-0000-000000000001') = 'partially_refunded',
+  'half refund recorded as partial');
+
+-- Payment window runs out: the seat frees up and the rider can ask again.
+insert into public.registrations (trip_id, rider_id, status) values
+  ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000d', 'approved');
+select pg_temp.check((select public.seats_left(t) from public.trips t where t.id = '10000000-0000-0000-0000-000000000002') = 0,
+  'approved rider holds the seat while the window is open');
+update public.registrations set payment_due_at = now() - interval '1 hour'
+  where trip_id = '10000000-0000-0000-0000-000000000002' and rider_id = '00000000-0000-0000-0000-00000000000d';
+select pg_temp.check((select public.seats_left(t) from public.trips t where t.id = '10000000-0000-0000-0000-000000000002') = 1,
+  'expired approval frees the seat');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select pg_temp.check((select status from public.request_to_join('10000000-0000-0000-0000-000000000002')) = 'requested',
+  'rider can ask again after the window closes');
+reset role;
+
 rollback;

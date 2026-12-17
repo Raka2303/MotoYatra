@@ -24,4 +24,7 @@ export type SignedInStackParamList = {
   /** Create a trip, continue a draft, or (with step) edit one section of a trip. */
   TripForm: { tripId?: string; step?: 1 | 2 | 3 } | undefined;
   EditTrip: { tripId: string };
+  Payment: { tripId: string };
+  /** notice: shown instead of the success message, e.g. when the payment was refunded. */
+  Receipt: { tripId: string; registrationId: string; notice?: string };
 };
