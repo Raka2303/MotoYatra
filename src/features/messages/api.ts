@@ -264,9 +264,10 @@ export function useSetBlocked(userId: string) {
 }
 
 /** The other riders going on a trip, with my chat state with each. */
-export function useTripRiders(tripId: string) {
+export function useTripRiders(tripId: string, enabled = true) {
   return useQuery({
     queryKey: tripRidersKey(tripId),
+    enabled,
     refetchInterval: 30_000,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('trip_riders', {
@@ -276,26 +277,6 @@ export function useTripRiders(tripId: string) {
         throw error;
       }
       return (data ?? []) as TripRider[];
-    },
-  });
-}
-
-/** How many other riders are going, per trip I'm going on. */
-export function useRiderCounts(userId: string) {
-  return useQuery({
-    queryKey: ['riderCounts', userId],
-    enabled: !!userId,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('my_trip_rider_counts');
-      if (error) {
-        throw error;
-      }
-      return Object.fromEntries(
-        ((data ?? []) as { trip_id: string; others: number }[]).map(r => [
-          r.trip_id,
-          r.others,
-        ]),
-      ) as Record<string, number>;
     },
   });
 }

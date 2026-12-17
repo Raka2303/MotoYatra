@@ -122,7 +122,10 @@ export function DiscoverScreen() {
             <TripCard
               trip={item}
               onPress={() =>
-                navigation.navigate('TripDetails', { tripId: item.id })
+                navigation.navigate('YourTrip', {
+                  tripId: item.id,
+                  title: item.title,
+                })
               }
             />
           )}

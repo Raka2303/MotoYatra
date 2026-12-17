@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useCallback, useLayoutEffect, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,11 +18,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { selectUser } from '@/features/auth/authSlice';
-import { useUnreadCounts } from '@/features/chat/api';
+import { chatAccess, useUnreadCounts } from '@/features/chat/api';
 import { ChatIconButton } from '@/features/chat/ChatEntry';
 import { MAX_MESSAGE } from '@/features/chat/Composer';
-import { useTrip } from '@/features/trips/tripDetailsApi';
-import { initials, timeAgo } from '@/lib/format';
+import { formatTripDates, initials, timeAgo } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
@@ -34,9 +33,16 @@ import {
   useSendChatRequest,
   useTripRiders,
   type TripRider,
-} from './api';
+} from '@/features/messages/api';
+import { daysUntil } from './myTripsApi';
+import {
+  useMyRegistration,
+  usePrivateDetails,
+  useTrip,
+} from './tripDetailsApi';
+import { BADGE, startsIn } from './tripStatus';
 
-type Props = NativeStackScreenProps<SignedInStackParamList, 'TripRiders'>;
+type Props = NativeStackScreenProps<SignedInStackParamList, 'YourTrip'>;
 
 export function riderMeta(rider: Pick<TripRider, 'city' | 'bike'>): string {
   return [rider.city, rider.bike].filter(Boolean).join(' · ');
@@ -49,23 +55,42 @@ const STATE_TEXT: Partial<Record<TripRider['state'], string>> = {
   blocked: 'Blocked',
 };
 
-/** "Riders on this trip": message requests, the organiser and fellow riders. */
-export function TripRidersScreen({ route, navigation }: Props) {
+/**
+ * "Your trip": the trip at a glance, the organiser, message requests and the
+ * other riders going. Riders open it from Discover and My trips; the full
+ * itinerary and booking stay on Trip details.
+ */
+export function YourTripScreen({ route, navigation }: Props) {
   const { tripId, title } = route.params;
   const userId = useAppSelector(selectUser)?.id ?? '';
-  const { data: trip } = useTrip(tripId);
   const {
-    data: riders = [],
-    isLoading,
+    data: trip,
+    isLoading: tripLoading,
     isError,
     refetch,
-    isRefetching,
-  } = useTripRiders(tripId);
+  } = useTrip(tripId);
+  const { data: registration, isLoading: registrationLoading } =
+    useMyRegistration(tripId, userId);
+  const isOrganiser = !!trip && trip.organiser_id === userId;
+  const status = registration?.status;
+  const going = !isOrganiser && (status === 'approved' || status === 'paid');
+  const canMessageOrganiser =
+    !isOrganiser &&
+    !!status &&
+    ['requested', 'approved', 'waitlisted', 'paid'].includes(status);
+  const groupChat = chatAccess(isOrganiser, registration ?? null);
+  const { data: privateDetails } = usePrivateDetails(tripId, status === 'paid');
+  const ridersQuery = useTripRiders(tripId, going);
+  const riders = useMemo(() => ridersQuery.data ?? [], [ridersQuery.data]);
   const { data: unread } = useUnreadCounts(userId);
   const { data: inbox } = useInbox(userId);
+  const refetchRiders = ridersQuery.refetch;
   const refresh = useCallback(() => {
     refetch();
-  }, [refetch]);
+    if (going) {
+      refetchRiders();
+    }
+  }, [refetch, refetchRiders, going]);
   useChatStatusLive(userId, refresh);
   const openDirect = useOpenDirectChat();
   const respond = useRespondChatRequest(userId);
@@ -75,21 +100,38 @@ export function TripRidersScreen({ route, navigation }: Props) {
   const fellow = riders.filter(r => r.state !== 'received');
   const organiserName = trip?.organiser?.display_name ?? 'Organiser';
   const tripTitle = trip?.title ?? title;
+  const ridersGoing = going
+    ? riders.length + 1
+    : trip
+    ? Math.max(trip.seats - (trip.seats_left ?? trip.seats), 0)
+    : 0;
+  const groupUnread = unread?.[tripId];
+  const routeSummary = trip?.route_summary;
 
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerRight: tripId
-        ? () => (
-            <ChatIconButton
-              label="Open group chat"
-              unread={unread?.[tripId]}
-              size={36}
-              onPress={() => navigation.navigate('Chat', { tripId, title })}
-            />
-          )
+      headerTitle: tripTitle
+        ? () => <HeaderTitle title={tripTitle} subtitle={routeSummary} />
         : undefined,
+      headerRight:
+        groupChat !== 'none'
+          ? () => (
+              <ChatIconButton
+                label={
+                  groupChat === 'full'
+                    ? 'Open group chat'
+                    : 'Open announcements'
+                }
+                unread={groupUnread}
+                size={36}
+                onPress={() =>
+                  navigation.navigate('Chat', { tripId, title: tripTitle })
+                }
+              />
+            )
+          : undefined,
     });
-  }, [navigation, tripId, title, unread]);
+  }, [navigation, tripId, tripTitle, routeSummary, groupChat, groupUnread]);
 
   function openChat(chatId: string, name: string) {
     navigation.navigate('DirectChat', { chatId, name, tripTitle });
@@ -126,25 +168,27 @@ export function TripRidersScreen({ route, navigation }: Props) {
     );
   }
 
-  if (isLoading) {
+  if (tripLoading || registrationLoading) {
     return (
       <View style={styles.center}>
         <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
-  if (isError) {
+  if (isError || !trip) {
     return (
       <View style={styles.center}>
-        <Text style={styles.empty}>Couldn't load the riders.</Text>
+        <Text style={styles.empty}>Couldn't load this trip.</Text>
         <Button title="Try again" onPress={refresh} />
       </View>
     );
   }
 
+  const badge = status ? BADGE[status] : null;
   const organiserUnread =
-    inbox?.find(c => c.trip_id === tripId && c.other_id === trip?.organiser_id)
+    inbox?.find(c => c.trip_id === tripId && c.other_id === trip.organiser_id)
       ?.unread ?? 0;
+  const meetUp = privateDetails?.meeting_point_name;
 
   return (
     <>
@@ -153,15 +197,98 @@ export function TripRidersScreen({ route, navigation }: Props) {
         contentContainerStyle={styles.list}
         refreshControl={
           <RefreshControl
-            refreshing={isRefetching}
+            refreshing={ridersQuery.isRefetching}
             onRefresh={refresh}
             tintColor={colors.primary}
           />
         }
       >
-        <Text style={styles.subtitle}>
-          {tripTitle} · {riders.length + 1} riders incl. you
-        </Text>
+        <View style={[styles.card, styles.summary]}>
+          <View style={styles.summaryTop}>
+            {badge ? (
+              <Text
+                style={[
+                  styles.badge,
+                  { backgroundColor: badge.bg, color: badge.fg },
+                ]}
+              >
+                {badge.label}
+              </Text>
+            ) : (
+              <View />
+            )}
+            <Text style={typography.caption}>
+              {startsIn(daysUntil(trip.start_date))}
+            </Text>
+          </View>
+          <View style={styles.stats}>
+            <Stat
+              label="Dates"
+              value={formatTripDates(trip.start_date, trip.end_date)}
+            />
+            <Stat
+              label="Distance"
+              value={
+                trip.distance_km
+                  ? `${trip.distance_km.toLocaleString('en-IN')} km`
+                  : '—'
+              }
+            />
+            <Stat label="Riders" value={`${ridersGoing} going`} />
+          </View>
+          {meetUp ? (
+            <View style={styles.meet}>
+              <Icon name="pin" size={18} color={colors.primaryDark} />
+              <Text style={[styles.meetText, styles.flex]}>
+                Meet-up: {meetUp} ·{' '}
+                {formatTripDates(trip.start_date, trip.start_date)}
+              </Text>
+            </View>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => navigation.navigate('TripDetails', { tripId })}
+            style={({ pressed }) => [
+              styles.detailsButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.detailsText}>
+              {going || isOrganiser
+                ? 'Full itinerary & trip details'
+                : status
+                ? 'Trip details'
+                : 'Trip details & book a seat'}
+            </Text>
+            <Icon name="chevron-right" size={16} color={colors.text} />
+          </Pressable>
+        </View>
+
+        <Text style={styles.section}>ORGANISER</Text>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <Avatar name={organiserName} dark />
+            <View style={styles.text}>
+              <Text style={styles.name}>{organiserName}</Text>
+              <Text style={typography.label}>
+                {canMessageOrganiser
+                  ? 'You can always message the organiser'
+                  : isOrganiser
+                  ? 'This is your trip'
+                  : 'Ask to join to message the organiser'}
+              </Text>
+            </View>
+            {canMessageOrganiser ? (
+              <ChatIconButton
+                label="Message the organiser"
+                size={52}
+                unread={organiserUnread}
+                disabled={openDirect.isPending}
+                onPress={messageOrganiser}
+              />
+            ) : null}
+          </View>
+        </View>
 
         {incoming.length ? (
           <Text style={styles.section}>MESSAGE REQUESTS</Text>
@@ -207,29 +334,25 @@ export function TripRidersScreen({ route, navigation }: Props) {
           </View>
         ))}
 
-        <Text style={styles.section}>ORGANISER</Text>
-        <View style={styles.card}>
-          <View style={styles.row}>
-            <Avatar name={organiserName} dark />
-            <View style={styles.text}>
-              <Text style={styles.name}>{organiserName}</Text>
-              <Text style={typography.label}>
-                You can always message the organiser
-              </Text>
-            </View>
-            <ChatIconButton
-              label="Message the organiser"
-              size={52}
-              unread={organiserUnread}
-              disabled={!trip || openDirect.isPending}
-              onPress={messageOrganiser}
-            />
-          </View>
-        </View>
-
-        <Text style={styles.section}>FELLOW RIDERS</Text>
-        {!fellow.length ? (
-          <Text style={styles.empty}>
+        {isOrganiser ? null : <Text style={styles.section}>FELLOW RIDERS</Text>}
+        {isOrganiser ? null : !going ? (
+          <Text style={styles.hint}>
+            {ridersGoing
+              ? `${ridersGoing} ${
+                  ridersGoing === 1 ? 'rider is' : 'riders are'
+                } going. `
+              : ''}
+            Once you're approved for this trip you'll see who's riding, and
+            after paying you can chat with them.
+          </Text>
+        ) : ridersQuery.isLoading ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : ridersQuery.isError ? (
+          <Text style={styles.hint}>
+            Couldn't load the riders. Pull down to try again.
+          </Text>
+        ) : !fellow.length && !incoming.length ? (
+          <Text style={styles.hint}>
             No other riders yet. They'll show up here once they're approved.
           </Text>
         ) : null}
@@ -282,6 +405,40 @@ export function TripRidersScreen({ route, navigation }: Props) {
         onClose={() => setSheetFor(null)}
       />
     </>
+  );
+}
+
+function HeaderTitle({
+  title,
+  subtitle,
+}: {
+  title: string;
+  subtitle?: string | null;
+}) {
+  return (
+    <View style={styles.headerTitle}>
+      <Text
+        style={styles.headerText}
+        numberOfLines={1}
+        accessibilityRole="header"
+      >
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text style={typography.label} numberOfLines={1}>
+          {subtitle}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={typography.label}>{label}</Text>
+      <Text style={styles.statValue}>{value}</Text>
+    </View>
   );
 }
 
@@ -469,7 +626,49 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   list: { padding: spacing.md, gap: spacing.sm },
-  subtitle: { ...typography.caption, paddingHorizontal: 4 },
+  headerTitle: { maxWidth: 240 },
+  headerText: {
+    fontFamily: fonts.headingBold,
+    fontSize: 17,
+    color: colors.text,
+  },
+  hint: { ...typography.caption, paddingHorizontal: 4 },
+  summary: { padding: 16, gap: 14, borderRadius: 18 },
+  summaryTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  badge: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+    fontSize: 12,
+    fontFamily: fonts.semibold,
+  },
+  stats: { flexDirection: 'row', gap: 8 },
+  stat: {
+    flex: 1,
+    backgroundColor: colors.background,
+    borderRadius: 12,
+    padding: 10,
+    gap: 2,
+  },
+  statValue: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
+  meet: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  meetText: { ...typography.caption, color: colors.textBody },
+  detailsButton: {
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#D7D1E2',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  detailsText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
   empty: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
   section: {
     fontFamily: fonts.semibold,

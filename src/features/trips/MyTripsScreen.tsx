@@ -13,67 +13,28 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { selectUser } from '@/features/auth/authSlice';
 import { chatAccess, useUnreadCounts } from '@/features/chat/api';
 import { UnreadBadge } from '@/features/chat/ChatEntry';
-import { useRiderCounts } from '@/features/messages/api';
 import { MessagesButton } from '@/features/messages/MessagesButton';
 import { Icon } from '@/components/Icon';
-import type { RegistrationStatus } from '@/lib/database.types';
 import { formatTripDates } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { daysUntil, splitMyTrips, useMyTrips, type MyTrip } from './myTripsApi';
-
-const BADGE: Record<
-  RegistrationStatus,
-  { label: string; bg: string; fg: string }
-> = {
-  paid: { label: 'Paid · Confirmed', bg: '#DDF3EF', fg: colors.verified },
-  approved: {
-    label: 'Approved · Pay to confirm',
-    bg: colors.primaryTint,
-    fg: colors.primaryDark,
-  },
-  requested: {
-    label: 'Request sent',
-    bg: colors.primaryTint,
-    fg: colors.primaryDark,
-  },
-  waitlisted: { label: 'Waitlisted', bg: colors.divider, fg: colors.textBody },
-  rejected: { label: 'Not accepted', bg: colors.divider, fg: colors.textBody },
-  cancelled: { label: 'Cancelled', bg: colors.divider, fg: colors.textBody },
-  refunded: { label: 'Refunded', bg: colors.divider, fg: colors.textBody },
-};
-
-function startsIn(days: number): string {
-  if (days > 1) {
-    return `Starts in ${days} days`;
-  }
-  if (days === 1) {
-    return 'Starts tomorrow';
-  }
-  return days === 0 ? 'Starts today' : 'On the road';
-}
+import { BADGE, startsIn } from './tripStatus';
 
 function TripRow({
   item,
   past,
   unread,
-  riders,
   onPress,
   onOpenChat,
-  onOpenRiders,
 }: {
   item: MyTrip;
   past: boolean;
   unread?: number;
-  /** Other riders going; undefined when I'm not going (yet). */
-  riders?: number;
   onPress: () => void;
   onOpenChat: () => void;
-  onOpenRiders: () => void;
 }) {
-  const showRiders =
-    !past && riders !== undefined && ['approved', 'paid'].includes(item.status);
   const chat = past ? 'none' : chatAccess(false, item);
   const badge =
     past && item.status === 'paid'
@@ -119,22 +80,6 @@ function TripRow({
           <UnreadBadge count={unread} />
         </Pressable>
       ) : null}
-      {showRiders ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onOpenRiders}
-          style={styles.chatRow}
-          hitSlop={4}
-        >
-          <Icon name="users" size={18} color={colors.primary} />
-          <Text style={styles.chatLabel}>
-            {riders
-              ? `${riders} other ${riders === 1 ? 'rider' : 'riders'} going`
-              : 'Riders on this trip'}
-          </Text>
-          <Icon name="chevron-right" size={18} color={colors.textFaint} />
-        </Pressable>
-      ) : null}
     </Pressable>
   );
 }
@@ -146,7 +91,6 @@ export function MyTripsScreen() {
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data = [], isLoading } = useMyTrips(userId);
   const { data: unread } = useUnreadCounts(userId);
-  const { data: riderCounts } = useRiderCounts(userId);
   const [tab, setTab] = useState<'upcoming' | 'past'>('upcoming');
   const { upcoming, past } = splitMyTrips(data);
   const list = tab === 'upcoming' ? upcoming : past;
@@ -198,18 +142,14 @@ export function MyTripsScreen() {
               item={item}
               past={tab === 'past'}
               unread={unread?.[item.trip.id]}
-              riders={riderCounts?.[item.trip.id]}
               onPress={() =>
-                navigation.navigate('TripDetails', { tripId: item.trip.id })
-              }
-              onOpenChat={() =>
-                navigation.navigate('Chat', {
+                navigation.navigate('YourTrip', {
                   tripId: item.trip.id,
                   title: item.trip.title,
                 })
               }
-              onOpenRiders={() =>
-                navigation.navigate('TripRiders', {
+              onOpenChat={() =>
+                navigation.navigate('Chat', {
                   tripId: item.trip.id,
                   title: item.trip.title,
                 })

@@ -1,22 +1,38 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { TripRider } from '../api';
-import { riderMeta, TripRidersScreen } from '../TripRidersScreen';
+import type { TripRider } from '@/features/messages/api';
+import { riderMeta, YourTripScreen } from '../YourTripScreen';
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/store', () => ({ useAppSelector: () => ({ id: 'arjun' }) }));
 jest.mock('@/features/chat/api', () => ({
+  ...jest.requireActual('@/features/chat/api'),
   useUnreadCounts: () => ({ data: {} }),
 }));
-jest.mock('@/features/trips/tripDetailsApi', () => ({
+let mockRegistration: { status: string; payment_due_at: null } | null = null;
+jest.mock('../tripDetailsApi', () => ({
   useTrip: () => ({
     data: {
       id: 'trip-1',
       title: 'Spiti Valley Circuit',
+      route_summary: 'Manali → Kaza → Shimla',
+      start_date: '2027-06-06',
+      end_date: '2027-06-14',
+      distance_km: 1250,
+      seats: 14,
+      seats_left: 5,
       organiser_id: 'org-1',
       organiser: { display_name: 'Himalayan Riders Co.' },
     },
+    isLoading: false,
+  }),
+  useMyRegistration: () => ({ data: mockRegistration, isLoading: false }),
+  usePrivateDetails: () => ({
+    data:
+      mockRegistration?.status === 'paid'
+        ? { meeting_point_name: 'Mall Road, Manali' }
+        : null,
   }),
 }));
 
@@ -65,8 +81,11 @@ const mockRiders: TripRider[] = [
 ];
 const mockRespond = jest.fn();
 const mockSendRequest = jest.fn();
-jest.mock('../api', () => ({
-  useTripRiders: () => ({ data: mockRiders, isLoading: false }),
+jest.mock('@/features/messages/api', () => ({
+  useTripRiders: (_tripId: string, enabled: boolean) => ({
+    data: enabled ? mockRiders : undefined,
+    isLoading: false,
+  }),
   useInbox: () => ({ data: [] }),
   useChatStatusLive: jest.fn(),
   useOpenDirectChat: () => ({ mutate: jest.fn(), isPending: false }),
@@ -86,10 +105,10 @@ const navigate = jest.fn();
 const renderRiders = () =>
   render(
     <SafeAreaProvider initialMetrics={metrics}>
-      <TripRidersScreen
+      <YourTripScreen
         route={{
-          key: 'TripRiders',
-          name: 'TripRiders',
+          key: 'YourTrip',
+          name: 'YourTrip',
           params: { tripId: 'trip-1', title: 'Spiti Valley Circuit' },
         }}
         navigation={{ navigate, setOptions: jest.fn() } as never}
@@ -97,16 +116,21 @@ const renderRiders = () =>
     </SafeAreaProvider>,
   );
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockRegistration = { status: 'paid', payment_due_at: null };
+});
 
-describe('TripRidersScreen', () => {
+describe('YourTripScreen', () => {
   jest.setTimeout(20_000);
 
   it('shows requests, the organiser and fellow riders by state', async () => {
     await renderRiders();
-    expect(
-      screen.getByText('Spiti Valley Circuit · 6 riders incl. you'),
-    ).toBeTruthy();
+    expect(screen.getByText('Paid · Confirmed')).toBeTruthy();
+    expect(screen.getByText('6–14 Jun')).toBeTruthy();
+    expect(screen.getByText('1,250 km')).toBeTruthy();
+    expect(screen.getByText('6 going')).toBeTruthy();
+    expect(screen.getByText(/Meet-up: Mall Road, Manali/)).toBeTruthy();
     expect(screen.getByText('MESSAGE REQUESTS')).toBeTruthy();
     expect(screen.getByText('Meet at Zirakpur on the 5th?')).toBeTruthy();
     expect(
@@ -159,6 +183,31 @@ describe('TripRidersScreen', () => {
       name: 'Ananya',
       tripTitle: 'Spiti Valley Circuit',
     });
+  });
+
+  it('opens the full trip details', async () => {
+    await renderRiders();
+    await fireEvent.press(screen.getByText('Full itinerary & trip details'));
+    expect(navigate).toHaveBeenCalledWith('TripDetails', { tripId: 'trip-1' });
+  });
+
+  it('shows a trip the rider has not joined, without the rider list', async () => {
+    mockRegistration = null;
+    await renderRiders();
+    expect(screen.getByText('9 going')).toBeTruthy();
+    expect(screen.getByText('Trip details & book a seat')).toBeTruthy();
+    expect(screen.getByText(/9 riders are going/)).toBeTruthy();
+    expect(screen.queryByText('Ananya')).toBeNull();
+    expect(screen.queryByLabelText('Message the organiser')).toBeNull();
+    expect(screen.queryByText(/Meet-up/)).toBeNull();
+  });
+
+  it('lets a rider who asked to join message the organiser only', async () => {
+    mockRegistration = { status: 'requested', payment_due_at: null };
+    await renderRiders();
+    expect(screen.getByText('Request sent')).toBeTruthy();
+    expect(screen.getByLabelText('Message the organiser')).toBeTruthy();
+    expect(screen.queryByText('Ananya')).toBeNull();
   });
 
   it('formats city and bike', () => {
