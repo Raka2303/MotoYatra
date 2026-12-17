@@ -99,3 +99,20 @@ Deno.test('reports what Razorpay rejected', async () => {
     globalThis.fetch = realFetch;
   }
 });
+
+Deno.test('asks Razorpay for a refund of just the amount', async () => {
+  const realFetch = globalThis.fetch;
+  const calls: { url: string; body?: string }[] = [];
+  globalThis.fetch = ((url: string, init: RequestInit) => {
+    calls.push({ url, body: init.body as string | undefined });
+    return Promise.resolve(new Response(JSON.stringify({ id: 'rfnd_1', amount: 1925000 })));
+  }) as typeof fetch;
+  try {
+    const refund = await refundPayment(live, 'pay_1', 1925000);
+    assertEquals(refund.id, 'rfnd_1');
+    assertEquals(calls[0].url, 'https://api.razorpay.com/v1/payments/pay_1/refund');
+    assertEquals(JSON.parse(calls[0].body!), { amount: 1925000 });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
