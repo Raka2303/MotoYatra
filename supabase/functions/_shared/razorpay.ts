@@ -74,14 +74,32 @@ function authHeader(config: PaymentsConfig): string {
 }
 
 async function call<T>(config: PaymentsConfig, path: string, body?: unknown): Promise<T> {
+  // Send Content-Type only with a body: Razorpay rejects a GET that claims a
+  // JSON body it doesn't have ("invalid request sent").
+  const headers: Record<string, string> = { Authorization: authHeader(config) };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const method = body === undefined ? 'GET' : 'POST';
   const res = await fetch(`https://api.razorpay.com/v1${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: { Authorization: authHeader(config), 'Content-Type': 'application/json' },
+    method,
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const json = await res.json();
+  const text = await res.text();
+  let json: { error?: { description?: string; field?: string; reason?: string } } | null = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    // Not JSON; the raw text goes in the error below.
+  }
   if (!res.ok) {
-    throw new Error(json?.error?.description ?? `Razorpay error ${res.status}`);
+    console.error('razorpay', method, path, res.status, text.slice(0, 500));
+    const e = json?.error;
+    const detail = [e?.description, e?.field && `field: ${e.field}`, e?.reason && `reason: ${e.reason}`]
+      .filter(Boolean)
+      .join(', ');
+    throw new Error(`Razorpay ${method} ${path.split('/').slice(0, 2).join('/')} failed: ${detail || res.status}`);
   }
   return json as T;
 }

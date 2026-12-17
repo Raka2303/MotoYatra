@@ -1,5 +1,12 @@
-import { assert, assertFalse } from 'jsr:@std/assert@1';
-import { readConfig, SIMULATED_SIGNATURE, verifyPaymentSignature, verifyWebhookSignature } from './razorpay.ts';
+import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
+import {
+  ensureCaptured,
+  readConfig,
+  refundPayment,
+  SIMULATED_SIGNATURE,
+  verifyPaymentSignature,
+  verifyWebhookSignature,
+} from './razorpay.ts';
 
 const live = readConfig((name) => ({ RAZORPAY_KEY_ID: 'rzp_test_x', RAZORPAY_KEY_SECRET: 'secret' })[name]);
 const sim = readConfig((name) => ({ PAYMENTS_SIMULATE: 'true' })[name]);
@@ -45,4 +52,50 @@ Deno.test('checks the webhook signature', async () => {
   assert(await verifyWebhookSignature('whsec', body, sig));
   assertFalse(await verifyWebhookSignature('whsec', body + ' ', sig));
   assertFalse(await verifyWebhookSignature('', body, sig));
+});
+
+Deno.test('fetches a payment without a JSON content type, then captures an authorized one', async () => {
+  const calls: { method: string; url: string; contentType: string | null; body: string | null }[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = ((url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    calls.push({
+      method: init.method ?? 'GET',
+      url,
+      contentType: headers.get('Content-Type'),
+      body: (init.body as string) ?? null,
+    });
+    const reply = init.method === 'GET'
+      ? { id: 'pay_1', order_id: 'order_1', amount: 3850000, status: 'authorized' }
+      : { id: 'pay_1', status: 'captured' };
+    return Promise.resolve(new Response(JSON.stringify(reply), { status: 200 }));
+  }) as typeof fetch;
+  try {
+    await ensureCaptured(live, 'pay_1', 'order_1', 3850000);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assertEquals(calls.map((c) => [c.method, c.url.replace('https://api.razorpay.com/v1', ''), c.contentType]), [
+    ['GET', '/payments/pay_1', null],
+    ['POST', '/payments/pay_1/capture', 'application/json'],
+  ]);
+  assertEquals(JSON.parse(calls[1].body!), { amount: 3850000, currency: 'INR' });
+});
+
+Deno.test('reports what Razorpay rejected', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ error: { description: 'The amount is invalid', field: 'amount' } }), {
+        status: 400,
+      }),
+    )) as typeof fetch;
+  try {
+    await refundPayment(live, 'pay_1', 100);
+    throw new Error('should have thrown');
+  } catch (e) {
+    assertEquals((e as Error).message, 'Razorpay POST /payments failed: The amount is invalid, field: amount');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
