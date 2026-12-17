@@ -26,10 +26,59 @@ export type InboxChat = {
   /** False once either person left the trip or someone blocked the other. */
   can_send: boolean;
   blocked_by_me: boolean;
+  /**
+   * Message request state between two riders: 'none' (an open chat),
+   * 'sent' (waiting for them), 'received' (waiting for me), 'declined' (I declined).
+   */
+  request: ChatRequest;
 };
+
+export type ChatRequest = 'none' | 'sent' | 'received' | 'declined';
+
+/** A fellow rider on the "Riders on this trip" screen. */
+export type TripRider = {
+  rider_id: string;
+  first_name: string;
+  city: string | null;
+  bike: string | null;
+  paid: boolean;
+  chat_id: string | null;
+  /**
+   * 'chat' (chatting), 'sent' (my request is waiting), 'received' (their
+   * request is waiting for me), 'none' (I can send a request), 'locked'
+   * (one of us hasn't paid), 'blocked' (I blocked them).
+   */
+  state: 'chat' | 'sent' | 'received' | 'none' | 'locked' | 'blocked';
+  request_body: string | null;
+  request_at: string | null;
+};
+
+/** An error from the database with a short code the app can act on. */
+export class ChatError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
+
+const CHAT_ERRORS: Record<string, string> = {
+  cannot_message: "You can't message this person on this trip.",
+  needs_request: 'Send a message request first. You can chat once they accept.',
+  already_requested: 'You already sent a request. Wait for them to accept.',
+  no_request: 'This request is no longer waiting for a reply.',
+  bad_body: 'Write a message of up to 2000 characters.',
+};
+
+function chatError(error: { message: string }): ChatError {
+  return new ChatError(
+    CHAT_ERRORS[error.message] ?? error.message,
+    error.message in CHAT_ERRORS ? error.message : undefined,
+  );
+}
 
 export const inboxKey = (userId: string) => ['inbox', userId] as const;
 export const directKey = (chatId: string) => ['direct', chatId] as const;
+export const tripRidersKey = (tripId: string) =>
+  ['tripRiders', tripId] as const;
 
 const COLUMNS = 'id, chat_id, sender_id, body, created_at';
 
@@ -91,11 +140,7 @@ export function useOpenDirectChat() {
         p_other: otherId,
       });
       if (error) {
-        throw new Error(
-          error.message === 'cannot_message'
-            ? "You can't message this person on this trip."
-            : error.message,
-        );
+        throw chatError(error);
       }
       return data as string;
     },
@@ -216,4 +261,122 @@ export function useSetBlocked(userId: string) {
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: inboxKey(userId) }),
   });
+}
+
+/** The other riders going on a trip, with my chat state with each. */
+export function useTripRiders(tripId: string) {
+  return useQuery({
+    queryKey: tripRidersKey(tripId),
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('trip_riders', {
+        p_trip_id: tripId,
+      });
+      if (error) {
+        throw error;
+      }
+      return (data ?? []) as TripRider[];
+    },
+  });
+}
+
+/** How many other riders are going, per trip I'm going on. */
+export function useRiderCounts(userId: string) {
+  return useQuery({
+    queryKey: ['riderCounts', userId],
+    enabled: !!userId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('my_trip_rider_counts');
+      if (error) {
+        throw error;
+      }
+      return Object.fromEntries(
+        ((data ?? []) as { trip_id: string; others: number }[]).map(r => [
+          r.trip_id,
+          r.others,
+        ]),
+      ) as Record<string, number>;
+    },
+  });
+}
+
+/** Sends a first message to another rider as a message request. */
+export function useSendChatRequest(tripId: string, userId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      otherId,
+      body,
+    }: {
+      otherId: string;
+      body: string;
+    }) => {
+      const { data, error } = await supabase.rpc('send_chat_request', {
+        p_trip_id: tripId,
+        p_other: otherId,
+        p_body: body.trim(),
+      });
+      if (error) {
+        throw chatError(error);
+      }
+      return data as string;
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: tripRidersKey(tripId) });
+      queryClient.invalidateQueries({ queryKey: inboxKey(userId) });
+    },
+  });
+}
+
+/** Accepts or declines a message request sent to me. */
+export function useRespondChatRequest(userId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      chatId,
+      accept,
+    }: {
+      chatId: string;
+      accept: boolean;
+      tripId?: string;
+    }) => {
+      const { error } = await supabase.rpc('respond_chat_request', {
+        p_chat_id: chatId,
+        p_accept: accept,
+      });
+      if (error) {
+        throw chatError(error);
+      }
+    },
+    onSettled: (_data, _error, { tripId }) => {
+      queryClient.invalidateQueries({ queryKey: inboxKey(userId) });
+      if (tripId) {
+        queryClient.invalidateQueries({ queryKey: tripRidersKey(tripId) });
+      }
+    },
+  });
+}
+
+/** Refreshes the inbox when a request I'm part of is accepted or declined. */
+export function useChatStatusLive(userId: string, onChange?: () => void) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!userId) {
+      return;
+    }
+    const channel = supabase
+      .channel(`chats:${userId}:${Math.random().toString(36).slice(2)}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'direct_chats' },
+        () => {
+          queryClient.invalidateQueries({ queryKey: inboxKey(userId) });
+          onChange?.();
+        },
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId, queryClient, onChange]);
 }

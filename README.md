@@ -106,12 +106,14 @@ The rules live in `supabase/migrations/20261217100000_trip_chat.sql`, and `npm r
 Private chats between two people on a trip live in `direct_chats` and `direct_messages`.
 
 - The organiser and any rider who has asked to join their trip can message each other.
-- Two riders can message each other only when both have paid for the same trip.
+- Two riders can message each other only when both have paid for the same trip, and only after a message request is accepted: the first message (`send_chat_request`) arrives as a request, the sender can't send more until the other rider accepts (`respond_chat_request`), and a declined request still looks "sent" to the sender. Chats with the organiser skip the request.
 - Either person can block the other (`blocks`), which stops new messages both ways. The blocked person isn't told.
 - When someone leaves the trip or is blocked, the chat stays readable but closes for new messages. The database checks the rules on every message.
 - Chats start through `open_direct_chat(trip, person)`. The Messages inbox (the chat icon on My trips and Trips) comes from `my_direct_chats()`.
 
-The rules live in `supabase/migrations/20261217110000_direct_messages.sql`, and `npm run db:test` checks them.
+Riders reach fellow riders from **Riders on this trip** (the "N other riders going" row on My trips). It comes from `trip_riders(trip)`, shows only first name, city and bike, and lists incoming message requests first.
+
+The rules live in `supabase/migrations/20261217110000_direct_messages.sql` and `20261217120000_chat_requests.sql`, and `npm run db:test` checks them.
 
 ## Scripts
 

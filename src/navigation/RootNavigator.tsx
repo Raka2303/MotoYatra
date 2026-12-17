@@ -11,6 +11,7 @@ import { OtpScreen } from '@/features/auth/OtpScreen';
 import { PhoneScreen } from '@/features/auth/PhoneScreen';
 import { ChatScreen } from '@/features/chat/ChatScreen';
 import { DirectChatScreen } from '@/features/messages/DirectChatScreen';
+import { TripRidersScreen } from '@/features/messages/TripRidersScreen';
 import { InboxScreen } from '@/features/messages/InboxScreen';
 import { TripChatsScreen } from '@/features/organiser/TripChatsScreen';
 import { useMyOrganiser } from '@/features/organiser/api';
@@ -166,6 +167,11 @@ function SignedInApp({ role }: { role: UserRole }) {
         name="DirectChat"
         component={DirectChatScreen}
         options={({ route }) => ({ title: route.params.name })}
+      />
+      <SignedInStack.Screen
+        name="TripRiders"
+        component={TripRidersScreen}
+        options={{ title: 'Riders on this trip' }}
       />
       {role === 'organiser' ? (
         <>

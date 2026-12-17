@@ -23,11 +23,14 @@ import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, spacing, typography } from '@/theme';
 import {
+  useChatStatusLive,
   useDirectMessages,
   useInbox,
   useMarkDirectRead,
+  useRespondChatRequest,
   useSendDirect,
   useSetBlocked,
+  type InboxChat,
 } from './api';
 
 type Props = NativeStackScreenProps<SignedInStackParamList, 'DirectChat'>;
@@ -48,11 +51,13 @@ export function DirectChatScreen({ route }: Props) {
   useMarkDirectRead(chatId, userId, list.length);
   const send = useSendDirect(chatId, userId);
   const setBlocked = useSetBlocked(userId);
+  useChatStatusLive(userId);
   const [draft, setDraft] = useState('');
   const rows = useMemo(() => chatRows(list), [list]);
 
   // Until the inbox loads, assume the chat is open; the database has the final say.
   const canSend = chat ? chat.can_send : true;
+  const request = chat?.request ?? 'none';
   const blockedByMe = chat?.blocked_by_me ?? false;
 
   function submit() {
@@ -150,7 +155,9 @@ export function DirectChatScreen({ route }: Props) {
           }
         />
 
-        {canSend ? (
+        {chat && request !== 'none' ? (
+          <RequestBar chat={chat} name={name} userId={userId} />
+        ) : canSend ? (
           <Composer
             value={draft}
             onChange={setDraft}
@@ -171,7 +178,68 @@ export function DirectChatScreen({ route }: Props) {
   );
 }
 
+/** Replaces the composer while a message request is waiting. */
+export function RequestBar({
+  chat,
+  name,
+  userId,
+}: {
+  chat: InboxChat;
+  name: string;
+  userId: string;
+}) {
+  const respond = useRespondChatRequest(userId);
+  if (chat.request === 'sent') {
+    return (
+      <ComposerNote>
+        Request sent. You can chat freely once {name} accepts. Until then you
+        can't send more messages.
+      </ComposerNote>
+    );
+  }
+  const answer = (accept: boolean) =>
+    respond.mutate(
+      { chatId: chat.chat_id, accept, tripId: chat.trip_id },
+      { onError: e => Alert.alert('Message request', e.message) },
+    );
+  return (
+    <View style={styles.requestBar}>
+      <Text style={styles.requestText}>
+        {chat.request === 'received'
+          ? `${name} wants to chat with you. Accept to reply; they can't message you again until you do.`
+          : `You declined ${name}'s request. You can still accept it.`}
+      </Text>
+      <View style={styles.requestButtons}>
+        {chat.request === 'received' ? (
+          <Button
+            title="Decline"
+            variant="secondary"
+            style={styles.flex}
+            disabled={respond.isPending}
+            onPress={() => answer(false)}
+          />
+        ) : null}
+        <Button
+          title="Accept"
+          style={styles.flex}
+          loading={respond.isPending}
+          onPress={() => answer(true)}
+        />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  requestBar: {
+    padding: spacing.md,
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSoft,
+  },
+  requestText: { ...typography.caption, textAlign: 'center' },
+  requestButtons: { flexDirection: 'row', gap: spacing.sm },
   screen: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
   center: {

@@ -16,7 +16,12 @@ export type IconName =
   | 'plus'
   | 'chat'
   | 'megaphone'
-  | 'send';
+  | 'send'
+  | 'chat-plus'
+  | 'users'
+  | 'lock'
+  | 'clock'
+  | 'shield';
 
 type Props = {
   name: IconName;
@@ -99,6 +104,40 @@ export function Icon({
       )}
       {name === 'send' && (
         <Path d="M4 12 20 4l-6 16-3-7z M11 13l9-9" {...common} />
+      )}
+      {name === 'chat-plus' && (
+        <>
+          <Path
+            d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"
+            {...common}
+          />
+          <Path d="M12 9v6M9 12h6" {...common} />
+        </>
+      )}
+      {name === 'users' && (
+        <>
+          <Circle cx="9" cy="8" r="3.5" {...common} />
+          <Path d="M2.5 20a6.5 6.5 0 0 1 13 0" {...common} />
+          <Path
+            d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"
+            {...common}
+          />
+        </>
+      )}
+      {name === 'lock' && (
+        <>
+          <Rect x="5" y="11" width="14" height="10" rx="2" {...common} />
+          <Path d="M8 11V8a4 4 0 0 1 8 0v3" {...common} />
+        </>
+      )}
+      {name === 'clock' && (
+        <>
+          <Circle cx="12" cy="12" r="9" {...common} />
+          <Path d="M12 7v5l3 2" {...common} />
+        </>
+      )}
+      {name === 'shield' && (
+        <Path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" {...common} />
       )}
       {name === 'plus' && <Path d="M12 5v14M5 12h14" {...common} />}
       {name === 'chevron-right' && <Path d="m9 18 6-6-6-6" {...common} />}

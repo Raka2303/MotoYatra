@@ -15,11 +15,22 @@ import { initials, timeAgo } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
-import { useInbox, useInboxLive, type InboxChat } from './api';
+import {
+  useChatStatusLive,
+  useInbox,
+  useInboxLive,
+  type InboxChat,
+} from './api';
 
 type Props = NativeStackScreenProps<SignedInStackParamList, 'Messages'>;
 
 export function inboxPreview(chat: InboxChat, userId: string): string {
+  if (chat.request === 'received') {
+    return `Message request: ${chat.last_body ?? ''}`;
+  }
+  if (chat.request === 'sent') {
+    return 'Request sent, waiting for reply';
+  }
   if (!chat.last_body) {
     return 'No messages yet';
   }
@@ -32,6 +43,7 @@ export function InboxScreen({ navigation }: Props) {
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data = [], isLoading, refetch, isRefetching } = useInbox(userId);
   useInboxLive(userId);
+  useChatStatusLive(userId);
 
   if (isLoading) {
     return (
@@ -58,8 +70,8 @@ export function InboxScreen({ navigation }: Props) {
       }
       ListEmptyComponent={
         <Text style={styles.empty}>
-          No private messages yet. Tap a name in a trip chat, or Message on a
-          rider, to start one.
+          No private messages yet. Open Riders on this trip from My trips to
+          send a fellow rider a message request.
         </Text>
       }
       renderItem={({ item }) => (

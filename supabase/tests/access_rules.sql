@@ -204,12 +204,69 @@ select public.mark_direct_read(current_setting('test.chat_ac')::uuid);
 select pg_temp.check((select unread from public.my_direct_chats()) = 0, 'marking a private chat read clears its count');
 reset role;
 
+-- Rider to rider: the first message is a request; chat opens once accepted.
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
-select set_config('test.chat_be', public.open_direct_chat('10000000-0000-0000-0000-000000000001',
-  '00000000-0000-0000-0000-00000000000e')::text, false);
-insert into public.direct_messages (chat_id, body) values (current_setting('test.chat_be')::uuid, 'Hi Ananya');
-select pg_temp.check((select count(*) from public.direct_chats) = 1 and (select count(*) from public.direct_messages) = 1,
-  'paid riders can message each other and see only their own chats');
+do $$ begin
+  perform public.open_direct_chat('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000e');
+  raise exception 'FAILED: rider opened a chat with another rider without a request';
+exception when insufficient_privilege then raise notice 'ok - riders need a message request to start a chat';
+end $$;
+select pg_temp.check((select state from public.trip_riders('10000000-0000-0000-0000-000000000001')
+  where rider_id = '00000000-0000-0000-0000-00000000000e') = 'none', 'riders list: a paid rider can be sent a request');
+select pg_temp.check((select state from public.trip_riders('10000000-0000-0000-0000-000000000001')
+  where rider_id = '00000000-0000-0000-0000-00000000000c') = 'locked', 'riders list: an unpaid rider is locked');
+select pg_temp.check((select first_name from public.trip_riders('10000000-0000-0000-0000-000000000001')
+  where rider_id = '00000000-0000-0000-0000-00000000000c') = 'Unpaid', 'riders list shows first names only');
+select set_config('test.chat_be', public.send_chat_request('10000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-00000000000e', 'Hi Ananya')::text, false);
+select pg_temp.check((select request from public.my_direct_chats()) = 'sent' and not (select can_send from public.my_direct_chats()),
+  'a sent request waits for a reply');
+do $$ begin
+  insert into public.direct_messages (chat_id, body) values (current_setting('test.chat_be')::uuid, 'Hello??');
+  raise exception 'FAILED: second message before the request was accepted';
+exception when insufficient_privilege then raise notice 'ok - no more messages until the request is accepted';
+end $$;
+do $$ begin
+  perform public.send_chat_request('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000e', 'Again');
+  raise exception 'FAILED: request sent twice';
+exception when insufficient_privilege then raise notice 'ok - a request cannot be sent twice';
+end $$;
+do $$ begin
+  perform public.respond_chat_request(current_setting('test.chat_be')::uuid, true);
+  raise exception 'FAILED: requester accepted own request';
+exception when insufficient_privilege then raise notice 'ok - you cannot accept your own request';
+end $$;
+do $$ begin
+  perform public.send_chat_request('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000c', 'Hi');
+  raise exception 'FAILED: paid rider sent a request to an unpaid rider';
+exception when insufficient_privilege then raise notice 'ok - no requests to riders who have not paid';
+end $$;
+reset role;
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select pg_temp.check((select state from public.trip_riders('10000000-0000-0000-0000-000000000001')
+  where rider_id = '00000000-0000-0000-0000-00000000000b') = 'received'
+  and (select request_body from public.trip_riders('10000000-0000-0000-0000-000000000001')
+  where rider_id = '00000000-0000-0000-0000-00000000000b') = 'Hi Ananya', 'the other rider sees the request and its message');
+do $$ begin
+  insert into public.direct_messages (chat_id, body) values (current_setting('test.chat_be')::uuid, 'Hey');
+  raise exception 'FAILED: replied before accepting';
+exception when insufficient_privilege then raise notice 'ok - the receiver cannot reply before accepting';
+end $$;
+select public.respond_chat_request(current_setting('test.chat_be')::uuid, false);
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select pg_temp.check((select request from public.my_direct_chats()) = 'sent', 'a declined request still shows as sent to the sender');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select public.respond_chat_request(current_setting('test.chat_be')::uuid, true);
+insert into public.direct_messages (chat_id, body) values (current_setting('test.chat_be')::uuid, 'Sure, let''s ride');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select pg_temp.check((select count(*) from public.direct_chats) = 1 and (select count(*) from public.direct_messages) = 2,
+  'after accepting both riders chat, and see only their own chats');
+select pg_temp.check((select state from public.trip_riders('10000000-0000-0000-0000-000000000001')
+  where rider_id = '00000000-0000-0000-0000-00000000000e') = 'chat', 'riders list shows an accepted chat');
 do $$ begin
   perform public.open_direct_chat('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000c');
   raise exception 'FAILED: paid rider opened a chat with an unpaid rider';
@@ -240,11 +297,13 @@ delete from public.blocks where blocked_id = '00000000-0000-0000-0000-0000000000
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 insert into public.direct_messages (chat_id, body) values (current_setting('test.chat_be')::uuid, 'Back again');
-select pg_temp.check((select count(*) from public.direct_messages) = 2, 'unblocking lets messages through again');
+select pg_temp.check((select count(*) from public.direct_messages) = 3, 'unblocking lets messages through again');
 reset role;
 
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 select pg_temp.check((select count(*) from public.direct_messages) = 0, 'others cannot read private chats');
+select pg_temp.check((select count(*) from public.trip_riders('10000000-0000-0000-0000-000000000001')) = 0,
+  'only riders going on the trip see its rider list');
 do $$ begin
   perform public.open_direct_chat('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000b');
   raise exception 'FAILED: waitlisted rider messaged a paid rider';
