@@ -14,7 +14,7 @@ import Svg, { Path } from 'react-native-svg';
 import { Button } from '@/components/Button';
 import { selectUser } from '@/features/auth/authSlice';
 import { chatAccess, useUnreadCounts } from '@/features/chat/api';
-import { ChatEntry } from '@/features/chat/ChatEntry';
+import { ChatIconButton } from '@/features/chat/ChatEntry';
 import { useOpenDirectChat } from '@/features/messages/api';
 import { useCancelBooking, useRefundQuote } from '@/features/payments/api';
 import { formatPrice, formatTripDates, initials } from '@/lib/format';
@@ -162,6 +162,18 @@ export function TripDetailsScreen({ route, navigation }: Props) {
               />
             </Svg>
           </Pressable>
+          {chat !== 'none' ? (
+            <View style={[styles.groupChat, { top: insets.top + 8 }]}>
+              <ChatIconButton
+                label={chat === 'full' ? 'Trip chat' : 'Announcements'}
+                unread={unread?.[tripId]}
+                size={44}
+                onPress={() =>
+                  navigation.navigate('Chat', { tripId, title: trip.title })
+                }
+              />
+            </View>
+          ) : null}
         </TripBanner>
 
         <View style={styles.body}>
@@ -197,21 +209,6 @@ export function TripDetailsScreen({ route, navigation }: Props) {
               }
             />
           </View>
-
-          {chat !== 'none' ? (
-            <ChatEntry
-              title={chat === 'full' ? 'Trip chat' : 'Announcements'}
-              note={
-                chat === 'full'
-                  ? 'Talk to the organiser and your group'
-                  : 'Updates from the organiser before you pay'
-              }
-              unread={unread?.[tripId]}
-              onPress={() =>
-                navigation.navigate('Chat', { tripId, title: trip.title })
-              }
-            />
-          ) : null}
 
           <View style={styles.organiser}>
             <View style={styles.organiserAvatar}>
@@ -252,16 +249,11 @@ export function TripDetailsScreen({ route, navigation }: Props) {
               </Svg>
             ) : null}
             {canMessageOrganiser ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Message ${organiserName}`}
+              <ChatIconButton
+                label={`Message ${organiserName}`}
                 onPress={messageOrganiser}
                 disabled={openDirect.isPending}
-                hitSlop={8}
-                style={styles.messageButton}
-              >
-                <Text style={styles.link}>Message</Text>
-              </Pressable>
+              />
             ) : null}
           </View>
 
@@ -442,6 +434,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  groupChat: { position: 'absolute', right: 16 },
   body: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: 22 },
   titleBlock: { gap: 6 },
   eyebrow: { fontSize: 13, fontFamily: fonts.semibold, color: '#0F766E' },
@@ -539,12 +532,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.lg,
     marginTop: 6,
-  },
-  messageButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primaryTint,
   },
   link: { fontFamily: fonts.semibold, fontSize: 14, color: colors.primary },
   cancelLink: {
