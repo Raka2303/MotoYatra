@@ -3,6 +3,7 @@ import {
   formatTripDates,
   formatTripLength,
   initials,
+  timeAgo,
   toIndianE164,
 } from '../format';
 
@@ -53,5 +54,18 @@ describe('initials', () => {
   it('takes the first letters of up to two names', () => {
     expect(initials('Arjun Mehta')).toBe('AM');
     expect(initials('rakesh')).toBe('R');
+  });
+});
+
+describe('timeAgo', () => {
+  const now = new Date('2026-12-16T12:00:00Z');
+  it.each([
+    ['2026-12-16T11:59:40Z', 'just now'],
+    ['2026-12-16T11:55:00Z', '5 min ago'],
+    ['2026-12-16T09:00:00Z', '3 h ago'],
+    ['2026-12-15T12:00:00Z', '1 day ago'],
+    ['2026-12-13T12:00:00Z', '3 days ago'],
+  ])('%s → %s', (iso, expected) => {
+    expect(timeAgo(iso, now)).toBe(expected);
   });
 });

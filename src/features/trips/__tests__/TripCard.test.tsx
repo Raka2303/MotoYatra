@@ -24,6 +24,9 @@ const trip: TripCardData = {
   distance_km: 1250,
   inclusions: [],
   itinerary_outline: [],
+  end_point: null,
+  rental_price_paise: null,
+  cancellation_policy: 'standard',
   created_at: '',
   updated_at: '',
 };

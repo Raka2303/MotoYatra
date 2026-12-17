@@ -1,7 +1,9 @@
 // Hand-written to match supabase/migrations. Once a Supabase project is linked,
 // regenerate with: npm run db:types
+export type UserRole = 'rider' | 'organiser';
 export type KycStatus = 'pending' | 'approved' | 'rejected';
 export type TripDifficulty = 'easy' | 'moderate' | 'advanced';
+export type CancellationPolicy = 'standard' | 'flexible' | 'no_refunds';
 export type TripStatus =
   | 'draft'
   | 'published'
@@ -27,6 +29,7 @@ export interface Profile {
   bike_cc: number | null;
   emergency_contact_name: string | null;
   emergency_contact_phone: string | null;
+  role: UserRole;
   created_at: string;
   updated_at: string;
 }
@@ -57,6 +60,10 @@ export interface Trip {
   distance_km: number | null;
   inclusions: string[];
   itinerary_outline: ItineraryDay[];
+  end_point: string | null;
+  /** Rental bike price; null when the organiser doesn't offer rentals. */
+  rental_price_paise: number | null;
+  cancellation_policy: CancellationPolicy;
   created_at: string;
   updated_at: string;
 }
@@ -84,4 +91,13 @@ export interface TripPrivateDetails {
   meeting_lng: number | null;
   packing_list: string | null;
   contact_info: string | null;
+}
+
+export interface Organiser {
+  profile_id: string;
+  display_name: string;
+  kyc_status: KycStatus;
+  payout_account_id: string | null;
+  commission_rate: number;
+  created_at: string;
 }

@@ -9,12 +9,21 @@ import {
 } from '@/features/auth/authSlice';
 import { OtpScreen } from '@/features/auth/OtpScreen';
 import { PhoneScreen } from '@/features/auth/PhoneScreen';
+import { useMyOrganiser } from '@/features/organiser/api';
+import { BecomeOrganiserScreen } from '@/features/organiser/BecomeOrganiserScreen';
+import { EditTripScreen } from '@/features/organiser/EditTripScreen';
+import { ManageTripScreen } from '@/features/organiser/ManageTripScreen';
+import { OrganiseScreen } from '@/features/organiser/OrganiseScreen';
+import { OrganiserProfileScreen } from '@/features/organiser/OrganiserProfileScreen';
+import { PayoutsScreen } from '@/features/organiser/PayoutsScreen';
+import { TripFormScreen } from '@/features/organiser/TripFormScreen';
 import { useMyProfile } from '@/features/profile/api';
 import { ProfileFormScreen } from '@/features/profile/ProfileFormScreen';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
 import { DiscoverScreen } from '@/features/trips/DiscoverScreen';
 import { MyTripsScreen } from '@/features/trips/MyTripsScreen';
 import { TripDetailsScreen } from '@/features/trips/TripDetailsScreen';
+import type { UserRole } from '@/lib/database.types';
 import { useAppSelector } from '@/store';
 import { colors, fonts } from '@/theme';
 import type {
@@ -40,8 +49,16 @@ const stackHeader = {
 const TAB_ICONS: Record<keyof MainTabParamList, IconName> = {
   Discover: 'compass',
   MyTrips: 'calendar',
+  Organise: 'flag',
+  Payouts: 'wallet',
   Profile: 'user',
 };
+
+function tabIcon(name: keyof MainTabParamList) {
+  return ({ color }: { color: string }) => (
+    <Icon name={TAB_ICONS[name]} color={color} />
+  );
+}
 
 function Loading() {
   return (
@@ -51,27 +68,26 @@ function Loading() {
   );
 }
 
-function tabIcon(name: keyof MainTabParamList) {
-  return ({ color }: { color: string }) => (
-    <Icon name={TAB_ICONS[name]} color={color} />
-  );
-}
+const tabOptions = ({
+  route,
+}: {
+  route: { name: keyof MainTabParamList };
+}) => ({
+  headerShown: false,
+  tabBarActiveTintColor: colors.primary,
+  tabBarInactiveTintColor: colors.textMuted,
+  tabBarLabelStyle: { fontFamily: fonts.semibold, fontSize: 12 },
+  tabBarStyle: {
+    backgroundColor: colors.surface,
+    borderTopColor: colors.borderSoft,
+  },
+  tabBarIcon: tabIcon(route.name),
+});
 
-function MainTabs() {
+/** Riders: find trips, see their bookings, profile. */
+function RiderTabs() {
   return (
-    <Tabs.Navigator
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontFamily: fonts.semibold, fontSize: 12 },
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.borderSoft,
-        },
-        tabBarIcon: tabIcon(route.name),
-      })}
-    >
+    <Tabs.Navigator screenOptions={tabOptions}>
       <Tabs.Screen name="Discover" component={DiscoverScreen} />
       <Tabs.Screen
         name="MyTrips"
@@ -83,25 +99,27 @@ function MainTabs() {
   );
 }
 
-function SignedIn({ userId }: { userId: string }) {
-  const { data: profile, isLoading } = useMyProfile(userId);
-  if (isLoading) {
-    return <Loading />;
-  }
-  if (!profile) {
-    return (
-      <SetupStack.Navigator
-        screenOptions={{ ...stackHeader, headerShown: false }}
-      >
-        <SetupStack.Screen name="ProfileSetup" component={ProfileFormScreen} />
-      </SetupStack.Navigator>
-    );
-  }
+/** Organisers: their trips (create, manage, approve riders) and profile. */
+function OrganiserTabs() {
+  return (
+    <Tabs.Navigator screenOptions={tabOptions}>
+      <Tabs.Screen
+        name="Organise"
+        component={OrganiseScreen}
+        options={{ title: 'Trips' }}
+      />
+      <Tabs.Screen name="Payouts" component={PayoutsScreen} />
+      <Tabs.Screen name="Profile" component={OrganiserProfileScreen} />
+    </Tabs.Navigator>
+  );
+}
+
+function SignedInApp({ role }: { role: UserRole }) {
   return (
     <SignedInStack.Navigator screenOptions={stackHeader}>
       <SignedInStack.Screen
         name="Tabs"
-        component={MainTabs}
+        component={role === 'organiser' ? OrganiserTabs : RiderTabs}
         options={{ headerShown: false }}
       />
       <SignedInStack.Screen
@@ -114,8 +132,61 @@ function SignedIn({ userId }: { userId: string }) {
         component={TripDetailsScreen}
         options={{ headerShown: false }}
       />
+      {role === 'organiser' ? (
+        <>
+          <SignedInStack.Screen
+            name="ManageTrip"
+            component={ManageTripScreen}
+            options={({ route }) => ({ title: route.params.title })}
+          />
+          <SignedInStack.Screen
+            name="TripForm"
+            component={TripFormScreen}
+            options={{ title: 'Create a trip' }}
+          />
+          <SignedInStack.Screen
+            name="EditTrip"
+            component={EditTripScreen}
+            options={{ title: 'Edit trip' }}
+          />
+        </>
+      ) : null}
     </SignedInStack.Navigator>
   );
+}
+
+function SignedIn({ userId }: { userId: string }) {
+  const { data: profile, isLoading } = useMyProfile(userId);
+  const isOrganiser = profile?.role === 'organiser';
+  const { data: organiser, isLoading: organiserLoading } = useMyOrganiser(
+    isOrganiser ? userId : '',
+  );
+
+  if (isLoading || (isOrganiser && organiserLoading)) {
+    return <Loading />;
+  }
+  if (!profile) {
+    return (
+      <SetupStack.Navigator
+        screenOptions={{ ...stackHeader, headerShown: false }}
+      >
+        <SetupStack.Screen name="ProfileSetup" component={ProfileFormScreen} />
+      </SetupStack.Navigator>
+    );
+  }
+  if (isOrganiser && !organiser) {
+    // First time in organiser mode (or the organiser record didn't get created): set it up.
+    return (
+      <SetupStack.Navigator screenOptions={stackHeader}>
+        <SetupStack.Screen
+          name="FinishOrganiser"
+          component={BecomeOrganiserScreen}
+          options={{ title: 'Organiser setup' }}
+        />
+      </SetupStack.Navigator>
+    );
+  }
+  return <SignedInApp role={profile.role} />;
 }
 
 export function RootNavigator() {

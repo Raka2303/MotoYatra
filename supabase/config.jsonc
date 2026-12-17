@@ -316,7 +316,11 @@
       // Local development only: these numbers always accept 123456 and no SMS is sent.
       "test_otp": {
         "919999900001": "123456",
-        "919999900002": "123456"
+        "919999900002": "123456",
+        "919999900003": "123456",
+        "919999900004": "123456",
+        "919999900005": "123456",
+        "919999900009": "123456"
       },
 
       // Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.
