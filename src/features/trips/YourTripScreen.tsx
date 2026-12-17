@@ -249,28 +249,16 @@ export function YourTripScreen({ route, navigation }: Props) {
               </Text>
             </View>
           ) : null}
-          {canBook ? (
-            <Button
-              title="Trip details & book a seat"
-              onPress={() => navigation.navigate('TripDetails', { tripId })}
-            />
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => navigation.navigate('TripDetails', { tripId })}
-              style={({ pressed }) => [
-                styles.detailsButton,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.detailsText}>
-                {going || isOrganiser
-                  ? 'Full itinerary & trip details'
-                  : 'Trip details'}
-              </Text>
-              <Icon name="chevron-right" size={16} color={colors.text} />
-            </Pressable>
-          )}
+          <Button
+            title={
+              canBook
+                ? 'Trip details & book a seat'
+                : going || isOrganiser
+                ? 'Full itinerary & trip details'
+                : 'Trip details'
+            }
+            onPress={() => navigation.navigate('TripDetails', { tripId })}
+          />
         </View>
 
         <Text style={styles.section}>ORGANISER</Text>
@@ -667,17 +655,6 @@ const styles = StyleSheet.create({
   statValue: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
   meet: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   meetText: { ...typography.caption, color: colors.textBody },
-  detailsButton: {
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#D7D1E2',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  detailsText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
   empty: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
   section: {
     fontFamily: fonts.semibold,
