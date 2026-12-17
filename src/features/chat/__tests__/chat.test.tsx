@@ -161,7 +161,7 @@ describe('ChatScreen', () => {
       expect.anything(),
     );
     expect(
-      screen.queryByText('Send to all riders as an announcement'),
+      screen.queryByText('Send as an announcement to all riders'),
     ).toBeNull();
   });
 
@@ -181,7 +181,7 @@ describe('ChatScreen', () => {
     });
   });
 
-  it('starts the organiser in announcement mode from "Message all riders"', async () => {
+  it('starts the organiser in announcement mode from "New announcement"', async () => {
     mockUser.id = 'org-1';
     mockRegistration = null;
     await renderChat(true);
@@ -189,7 +189,7 @@ describe('ChatScreen', () => {
       screen.getByLabelText('Message'),
       'Pay by Friday',
     );
-    await fireEvent.press(screen.getByLabelText('Send to all'));
+    await fireEvent.press(screen.getByLabelText('Send announcement'));
     expect(mockSend).toHaveBeenCalledWith(
       { body: 'Pay by Friday', kind: 'announcement' },
       expect.anything(),

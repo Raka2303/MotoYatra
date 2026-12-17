@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,10 +11,9 @@ import {
   View,
 } from 'react-native';
 import { Badge, SegmentedTabs, SwitchRow } from '@/components/Controls';
-import { Icon } from '@/components/Icon';
 import { selectUser } from '@/features/auth/authSlice';
 import { useUnreadCounts } from '@/features/chat/api';
-import { ChatEntry } from '@/features/chat/ChatEntry';
+import { ChatIconButton } from '@/features/chat/ChatEntry';
 import { useOpenDirectChat } from '@/features/messages/api';
 import { useTrip } from '@/features/trips/tripDetailsApi';
 import type { TripStatus } from '@/lib/database.types';
@@ -77,6 +76,35 @@ export function ManageTripScreen({ route, navigation }: Props) {
   const verified = organiser?.kyc_status === 'approved';
   const { data: unread } = useUnreadCounts(userId);
   const hasChat = !!trip && trip.status !== 'draft';
+  const groupUnread = unread?.[tripId];
+
+  // Group chat lives in the header's top-right corner.
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: hasChat
+        ? () => (
+            <ChatIconButton
+              label="Trip chat"
+              unread={groupUnread}
+              size={36}
+              onPress={() =>
+                navigation.navigate('Chat', {
+                  tripId,
+                  title: trip?.title ?? route.params.title,
+                })
+              }
+            />
+          )
+        : undefined,
+    });
+  }, [
+    navigation,
+    hasChat,
+    groupUnread,
+    tripId,
+    trip?.title,
+    route.params.title,
+  ]);
 
   const openDirect = useOpenDirectChat();
   const message = (request: TripRequest) => {
@@ -176,16 +204,8 @@ export function ManageTripScreen({ route, navigation }: Props) {
 
       {trip && hasChat ? (
         <View style={styles.chatBlock}>
-          <ChatEntry
-            title="Trip chat"
-            note="You and your paid riders"
-            unread={unread?.[tripId]}
-            onPress={() =>
-              navigation.navigate('Chat', { tripId, title: trip.title })
-            }
-          />
           <SmallButton
-            label="Message all riders"
+            label="New announcement"
             primary
             onPress={() =>
               navigation.navigate('Chat', {
@@ -448,19 +468,10 @@ export function RequestCard({
           </Text>
         </View>
         {badge ? <Badge label={badge.label} tone={badge.tone} /> : null}
+        {onMessage ? (
+          <ChatIconButton label={`Message ${name}`} onPress={onMessage} />
+        ) : null}
       </View>
-      {onMessage ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Message ${name}`}
-          onPress={onMessage}
-          hitSlop={6}
-          style={styles.messageLink}
-        >
-          <Icon name="chat" size={16} color={colors.primary} />
-          <Text style={styles.messageLabel}>Message</Text>
-        </Pressable>
-      ) : null}
       <Text style={styles.bike}>
         {bike || 'No bike added'}
         {cc ? ` · ${cc} cc` : ''}
@@ -514,17 +525,6 @@ export function RequestCard({
 
 const styles = StyleSheet.create({
   chatBlock: { gap: spacing.sm },
-  messageLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-  },
-  messageLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: colors.primary,
-  },
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingTop: spacing.md, gap: 18 },
   flex: { flex: 1 },

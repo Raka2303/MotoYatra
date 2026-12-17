@@ -219,10 +219,12 @@ export function ChatScreen({ route, navigation }: Props) {
             sending={send.isPending}
             placeholder={
               asAnnouncement && isOrganiser
-                ? 'Message all riders'
+                ? 'Write an announcement'
                 : 'Message the group'
             }
-            sendLabel={asAnnouncement && isOrganiser ? 'Send to all' : 'Send'}
+            sendLabel={
+              asAnnouncement && isOrganiser ? 'Send announcement' : 'Send'
+            }
             error={send.error?.message}
           >
             {isOrganiser ? (
@@ -237,7 +239,7 @@ export function ChatScreen({ route, navigation }: Props) {
                   {asAnnouncement ? <Text style={styles.tick}>✓</Text> : null}
                 </View>
                 <Text style={styles.announceLabel}>
-                  Send to all riders as an announcement
+                  Send as an announcement to all riders
                 </Text>
               </Pressable>
             ) : null}

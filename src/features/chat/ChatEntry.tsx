@@ -15,6 +15,43 @@ export function UnreadBadge({ count }: { count: number | undefined }) {
   );
 }
 
+/** Round chat icon button with an unread count, for headers and cards. */
+export function ChatIconButton({
+  label,
+  unread,
+  onPress,
+  disabled,
+  size = 40,
+}: {
+  label: string;
+  unread?: number;
+  onPress: () => void;
+  disabled?: boolean;
+  size?: number;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={unread ? `${label}, ${unread} unread` : label}
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.iconButton,
+        { width: size, height: size, borderRadius: size / 2 },
+        (pressed || disabled) && styles.pressed,
+      ]}
+    >
+      <Icon name="chat" size={Math.round(size * 0.5)} color={colors.primary} />
+      {unread ? (
+        <View style={styles.iconBadge}>
+          <UnreadBadge count={unread} />
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
 /** Card that opens a trip's chat (or its announcements). */
 export function ChatEntry({
   title,
@@ -59,6 +96,12 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   pressed: { opacity: 0.85 },
+  iconButton: {
+    backgroundColor: colors.primaryTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBadge: { position: 'absolute', top: -4, right: -6 },
   icon: {
     width: 40,
     height: 40,
