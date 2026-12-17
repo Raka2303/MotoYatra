@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,9 +11,11 @@ import {
   View,
 } from 'react-native';
 import { Badge, SegmentedTabs, SwitchRow } from '@/components/Controls';
+import { Icon } from '@/components/Icon';
 import { selectUser } from '@/features/auth/authSlice';
 import { useUnreadCounts } from '@/features/chat/api';
 import { ChatEntry } from '@/features/chat/ChatEntry';
+import { useOpenDirectChat } from '@/features/messages/api';
 import { useTrip } from '@/features/trips/tripDetailsApi';
 import type { TripStatus } from '@/lib/database.types';
 import { formatTripDates, initials, timeAgo } from '@/lib/format';
@@ -74,6 +77,26 @@ export function ManageTripScreen({ route, navigation }: Props) {
   const verified = organiser?.kyc_status === 'approved';
   const { data: unread } = useUnreadCounts(userId);
   const hasChat = !!trip && trip.status !== 'draft';
+
+  const openDirect = useOpenDirectChat();
+  const message = (request: TripRequest) => {
+    const riderId = request.rider?.id;
+    if (!riderId) {
+      return;
+    }
+    openDirect.mutate(
+      { tripId, otherId: riderId },
+      {
+        onSuccess: chatId =>
+          navigation.navigate('DirectChat', {
+            chatId,
+            name: request.rider?.name ?? 'Rider',
+            tripTitle: trip?.title ?? '',
+          }),
+        onError: e => Alert.alert('Message', e.message),
+      },
+    );
+  };
 
   const act = (request: TripRequest, action: Action) =>
     respond.mutate({ registrationId: request.id, decision: action.decision });
@@ -221,6 +244,7 @@ export function ManageTripScreen({ route, navigation }: Props) {
                 full ? a.decision !== 'approved' : a.decision !== 'waitlisted',
               )}
               onAction={a => act(r, a)}
+              onMessage={() => message(r)}
               busy={respond.isPending}
               note={full ? 'The trip is full. Waitlist or decline.' : null}
             />
@@ -244,6 +268,7 @@ export function ManageTripScreen({ route, navigation }: Props) {
                 a => !(full && a.decision === 'approved'),
               )}
               onAction={a => act(r, a)}
+              onMessage={() => message(r)}
               busy={respond.isPending}
             />
           ))}
@@ -262,6 +287,7 @@ export function ManageTripScreen({ route, navigation }: Props) {
               minCc={trip?.min_cc ?? null}
               actions={r.status === 'approved' ? ACTIONS.approved : []}
               onAction={a => act(r, a)}
+              onMessage={() => message(r)}
               busy={respond.isPending}
               badge={
                 r.status === 'paid'
@@ -388,6 +414,8 @@ type CardProps = {
   busy: boolean;
   note?: string | null;
   badge?: { label: string; tone: 'live' | 'accent' };
+  /** Opens a private chat with the rider. */
+  onMessage?: () => void;
 };
 
 export function RequestCard({
@@ -398,6 +426,7 @@ export function RequestCard({
   busy,
   note,
   badge,
+  onMessage,
 }: CardProps) {
   const rider = request.rider;
   const name = rider?.name ?? 'Rider';
@@ -420,6 +449,18 @@ export function RequestCard({
         </View>
         {badge ? <Badge label={badge.label} tone={badge.tone} /> : null}
       </View>
+      {onMessage ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Message ${name}`}
+          onPress={onMessage}
+          hitSlop={6}
+          style={styles.messageLink}
+        >
+          <Icon name="chat" size={16} color={colors.primary} />
+          <Text style={styles.messageLabel}>Message</Text>
+        </Pressable>
+      ) : null}
       <Text style={styles.bike}>
         {bike || 'No bike added'}
         {cc ? ` · ${cc} cc` : ''}
@@ -473,6 +514,17 @@ export function RequestCard({
 
 const styles = StyleSheet.create({
   chatBlock: { gap: spacing.sm },
+  messageLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+  },
+  messageLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.primary,
+  },
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingTop: spacing.md, gap: 18 },
   flex: { flex: 1 },

@@ -182,6 +182,76 @@ end $$;
 select pg_temp.check((select count(*) from public.chat_reads) = 0, 'members only see their own read markers');
 reset role;
 
+-- One-to-one chats. Ananya (E) also pays for the Spiti loop.
+insert into auth.users (id) values ('00000000-0000-0000-0000-00000000000e');
+insert into public.profiles (id, name, phone) values ('00000000-0000-0000-0000-00000000000e', 'Ananya', '+919999900005');
+insert into public.registrations (trip_id, rider_id, status)
+  values ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000e', 'paid');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select set_config('test.chat_ac', public.open_direct_chat('10000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-00000000000c')::text, false);
+insert into public.direct_messages (chat_id, body) values (current_setting('test.chat_ac')::uuid, 'Any questions?');
+select pg_temp.check(public.open_direct_chat('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000c')
+  = current_setting('test.chat_ac')::uuid, 'opening the same private chat again returns it');
+reset role;
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select pg_temp.check((select count(*) from public.direct_messages) = 1, 'organiser can message a rider who has not paid');
+insert into public.direct_messages (chat_id, body) values (current_setting('test.chat_ac')::uuid, 'When do we meet?');
+select pg_temp.check((select unread from public.my_direct_chats()) = 1, 'inbox counts unread private messages');
+select public.mark_direct_read(current_setting('test.chat_ac')::uuid);
+select pg_temp.check((select unread from public.my_direct_chats()) = 0, 'marking a private chat read clears its count');
+reset role;
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select set_config('test.chat_be', public.open_direct_chat('10000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-00000000000e')::text, false);
+insert into public.direct_messages (chat_id, body) values (current_setting('test.chat_be')::uuid, 'Hi Ananya');
+select pg_temp.check((select count(*) from public.direct_chats) = 1 and (select count(*) from public.direct_messages) = 1,
+  'paid riders can message each other and see only their own chats');
+do $$ begin
+  perform public.open_direct_chat('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000c');
+  raise exception 'FAILED: paid rider opened a chat with an unpaid rider';
+exception when insufficient_privilege then raise notice 'ok - riders can only message riders who have paid';
+end $$;
+do $$ begin
+  insert into public.direct_chats (trip_id, member_a, member_b) values ('10000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000c');
+  raise exception 'FAILED: rider created a chat row directly';
+exception when insufficient_privilege then raise notice 'ok - private chats are only opened through the rules';
+end $$;
+reset role;
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+insert into public.blocks (blocked_id) values ('00000000-0000-0000-0000-00000000000b');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+do $$ begin
+  insert into public.direct_messages (chat_id, body) values (current_setting('test.chat_be')::uuid, 'Hello?');
+  raise exception 'FAILED: message sent to someone who blocked you';
+exception when insufficient_privilege then raise notice 'ok - blocking stops new messages';
+end $$;
+select pg_temp.check((select not can_send from public.my_direct_chats()), 'blocked chat shows as closed');
+select pg_temp.check((select count(*) from public.blocks) = 0, 'you cannot see who blocked you');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+delete from public.blocks where blocked_id = '00000000-0000-0000-0000-00000000000b';
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into public.direct_messages (chat_id, body) values (current_setting('test.chat_be')::uuid, 'Back again');
+select pg_temp.check((select count(*) from public.direct_messages) = 2, 'unblocking lets messages through again');
+reset role;
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select pg_temp.check((select count(*) from public.direct_messages) = 0, 'others cannot read private chats');
+do $$ begin
+  perform public.open_direct_chat('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000b');
+  raise exception 'FAILED: waitlisted rider messaged a paid rider';
+exception when insufficient_privilege then raise notice 'ok - unpaid riders cannot message other riders';
+end $$;
+reset role;
+
 -- Payments
 insert into public.trips (id, organiser_id, title, start_date, end_date, start_city, price_paise, seats, status)
   values ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000a',

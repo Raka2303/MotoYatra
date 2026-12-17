@@ -15,10 +15,10 @@ const COLUMNS = 'id, trip_id, sender_id, body, kind, created_at';
 const PAGE = 200;
 
 /** Adds messages to a list sorted oldest first, skipping ones already there. */
-export function mergeMessages(
-  list: ChatMessage[],
-  incoming: ChatMessage[],
-): ChatMessage[] {
+export function mergeMessages<T extends { id: number; created_at: string }>(
+  list: T[],
+  incoming: T[],
+): T[] {
   const seen = new Set(list.map(m => m.id));
   const added = incoming.filter(m => !seen.has(m.id));
   if (added.length === 0) {

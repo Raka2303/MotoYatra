@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { selectUser } from '@/features/auth/authSlice';
 import { chatAccess, useUnreadCounts } from '@/features/chat/api';
 import { UnreadBadge } from '@/features/chat/ChatEntry';
+import { MessagesButton } from '@/features/messages/MessagesButton';
 import { Icon } from '@/components/Icon';
 import type { RegistrationStatus } from '@/lib/database.types';
 import { formatTripDates } from '@/lib/format';
@@ -128,9 +129,12 @@ export function MyTripsScreen() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 12 }]}>
       <View style={styles.header}>
-        <Text style={typography.title} accessibilityRole="header">
-          My trips
-        </Text>
+        <View style={styles.titleRow}>
+          <Text style={typography.title} accessibilityRole="header">
+            My trips
+          </Text>
+          <MessagesButton />
+        </View>
         <View style={styles.segment}>
           {(['upcoming', 'past'] as const).map(key => {
             const selected = key === tab;
@@ -214,6 +218,11 @@ export function MyTripsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   header: { paddingHorizontal: spacing.lg, paddingBottom: 12, gap: 14 },
   segment: {
     flexDirection: 'row',
