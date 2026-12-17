@@ -18,7 +18,7 @@ cd ios && bundle install && bundle exec pod install && cd ..
 npm run ios                       # or: npm run android
 ```
 
-Put the `API URL` and `anon key` from `npm run db:start` into `.env.dev`. On an Android emulator use `http://10.0.2.2:54321` instead of `127.0.0.1`.
+Put the `API URL` and `anon key` from `npm run db:start` into `.env.dev`. The same file works on both simulators: the app turns `127.0.0.1` into `10.0.2.2` on the Android emulator and back on the iOS simulator. On a real phone, use your computer's Wi-Fi IP address instead (for example `http://192.168.1.20:54321`). After changing `.env.dev`, rebuild the app (`npm run ios` / `npm run android`), because a Metro reload doesn't pick it up.
 
 **Sample trips:** the four trips from the mockups load automatically when local Supabase starts (`supabase/seed.sql`). `npm run db:reset` puts them back.
 
