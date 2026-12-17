@@ -126,3 +126,15 @@ export interface Organiser {
   commission_rate: number;
   created_at: string;
 }
+
+export type MessageKind = 'chat' | 'announcement';
+
+/** A trip chat message. Announcements come from the organiser. */
+export interface ChatMessage {
+  id: number;
+  trip_id: string;
+  sender_id: string;
+  body: string;
+  kind: MessageKind;
+  created_at: string;
+}

@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 export type MyTrip = {
   id: string;
   status: RegistrationStatus;
+  payment_due_at: string | null;
   trip: {
     id: string;
     title: string;
@@ -24,7 +25,7 @@ export function useMyTrips(userId: string) {
       const { data, error } = await supabase
         .from('registrations')
         .select(
-          'id, status, trip:trips(id, title, start_date, end_date, start_city)',
+          'id, status, payment_due_at, trip:trips(id, title, start_date, end_date, start_city)',
         )
         .eq('rider_id', userId)
         .order('requested_at', { ascending: false });

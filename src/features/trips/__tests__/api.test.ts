@@ -42,6 +42,7 @@ it('splits my trips into upcoming and past', () => {
   ): MyTrip => ({
     id,
     status,
+    payment_due_at: null,
     trip: {
       id,
       title: id,

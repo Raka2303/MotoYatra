@@ -9,6 +9,7 @@ import {
 } from '@/features/auth/authSlice';
 import { OtpScreen } from '@/features/auth/OtpScreen';
 import { PhoneScreen } from '@/features/auth/PhoneScreen';
+import { ChatScreen } from '@/features/chat/ChatScreen';
 import { useMyOrganiser } from '@/features/organiser/api';
 import { BecomeOrganiserScreen } from '@/features/organiser/BecomeOrganiserScreen';
 import { EditTripScreen } from '@/features/organiser/EditTripScreen';
@@ -147,6 +148,11 @@ function SignedInApp({ role }: { role: UserRole }) {
           headerBackVisible: false,
           gestureEnabled: false,
         }}
+      />
+      <SignedInStack.Screen
+        name="Chat"
+        component={ChatScreen}
+        options={({ route }) => ({ title: route.params.title })}
       />
       {role === 'organiser' ? (
         <>

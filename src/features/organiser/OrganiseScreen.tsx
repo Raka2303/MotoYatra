@@ -14,6 +14,8 @@ import { Badge, SegmentedTabs, StatTile } from '@/components/Controls';
 import { toIsoDate } from '@/components/DateField';
 import { Screen } from '@/components/Screen';
 import { selectUser } from '@/features/auth/authSlice';
+import { useUnreadCounts } from '@/features/chat/api';
+import { UnreadBadge } from '@/features/chat/ChatEntry';
 import { formatTripDates } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
@@ -47,6 +49,7 @@ export function OrganiseScreen() {
     refetch,
     isRefetching,
   } = useOrganisedTrips(userId);
+  const { data: unread } = useUnreadCounts(userId);
   const [tab, setTab] = useState<TripTab>('live');
   const today = toIsoDate(new Date());
   const stats = organiserStats(trips, today);
@@ -129,6 +132,7 @@ export function OrganiseScreen() {
             key={trip.id}
             trip={trip}
             tab={tab}
+            unread={unread?.[trip.id]}
             onPress={() => open(trip)}
           />
         ))}
@@ -146,10 +150,13 @@ const BADGE: Record<TripTab, { label: string; tone: 'live' | 'muted' }> = {
 export function OrganiserTripCard({
   trip,
   tab,
+  unread,
   onPress,
 }: {
   trip: OrganisedTrip;
   tab: TripTab;
+  /** Unread chat messages on this trip. */
+  unread?: number;
   onPress: () => void;
 }) {
   const booked = bookedCount(trip);
@@ -178,15 +185,20 @@ export function OrganiserTripCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${trip.title}, ${badge.label}, ${detail}`}
+      accessibilityLabel={`${trip.title}, ${badge.label}, ${detail}${
+        unread ? `, ${unread} unread messages` : ''
+      }`}
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
       <View style={styles.cardTop}>
         <Badge label={badge.label} tone={badge.tone} />
-        <Text style={typography.caption}>
-          {formatTripDates(trip.start_date, trip.end_date)}
-        </Text>
+        <View style={styles.cardTopRight}>
+          <UnreadBadge count={unread} />
+          <Text style={typography.caption}>
+            {formatTripDates(trip.start_date, trip.end_date)}
+          </Text>
+        </View>
       </View>
       <Text style={styles.cardTitle}>{trip.title}</Text>
       <View style={styles.cardTop}>
@@ -207,6 +219,7 @@ export function OrganiserTripCard({
 }
 
 const styles = StyleSheet.create({
+  cardTopRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { marginTop: 2, marginBottom: spacing.md },
   stats: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   notice: {

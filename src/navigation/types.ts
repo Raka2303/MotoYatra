@@ -27,4 +27,6 @@ export type SignedInStackParamList = {
   Payment: { tripId: string };
   /** notice: shown instead of the success message, e.g. when the payment was refunded. */
   Receipt: { tripId: string; registrationId: string; notice?: string };
+  /** announce: organiser opened "Message all riders", so start in announcement mode. */
+  Chat: { tripId: string; title: string; announce?: boolean };
 };
