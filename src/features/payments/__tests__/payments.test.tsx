@@ -101,7 +101,11 @@ describe('checkout', () => {
   });
 });
 
+// The first render loads and transforms the whole screen tree (about 2.5 s
+// locally, slower on CI runners), so allow more than Jest's 5 s default.
 describe('pay screen', () => {
+  jest.setTimeout(20_000);
+
   it('needs the waiver, then pays and shows the receipt', async () => {
     (createOrder as jest.Mock).mockResolvedValue(order);
     (RazorpayCheckout.open as jest.Mock).mockResolvedValue({
