@@ -17,7 +17,7 @@ import {
 } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
-import { Composer, ComposerNote } from './Composer';
+import { Composer } from './Composer';
 import { selectUser } from '@/features/auth/authSlice';
 import { ChatError, useOpenDirectChat } from '@/features/messages/api';
 import { useMyRegistration, useTrip } from '@/features/trips/tripDetailsApi';
@@ -160,13 +160,12 @@ export function ChatScreen({ route, navigation }: Props) {
     return (
       <View style={styles.center}>
         <Text style={styles.empty}>
-          The trip chat is for the organiser and riders with a seat.
+          The group chat is for the organiser and riders who have paid for this
+          trip.
         </Text>
       </View>
     );
   }
-
-  const canPost = access === 'full';
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
@@ -192,9 +191,7 @@ export function ChatScreen({ route, navigation }: Props) {
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <Text style={[styles.empty, styles.flipped]}>
-              {canPost
-                ? 'No messages yet. Say hello to your group.'
-                : 'No announcements yet.'}
+              No messages yet. Say hello to your group.
             </Text>
           }
           renderItem={({ item }) =>
@@ -217,45 +214,38 @@ export function ChatScreen({ route, navigation }: Props) {
           }
         />
 
-        {canPost ? (
-          <Composer
-            value={draft}
-            onChange={setDraft}
-            onSend={submit}
-            sending={send.isPending}
-            placeholder={
-              asAnnouncement && isOrganiser
-                ? 'Write an announcement'
-                : 'Message the group'
-            }
-            sendLabel={
-              asAnnouncement && isOrganiser ? 'Send announcement' : 'Send'
-            }
-            error={send.error?.message}
-          >
-            {isOrganiser ? (
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: asAnnouncement }}
-                onPress={() => setAsAnnouncement(v => !v)}
-                style={styles.announceToggle}
-                hitSlop={6}
-              >
-                <View style={[styles.check, asAnnouncement && styles.checkOn]}>
-                  {asAnnouncement ? <Text style={styles.tick}>✓</Text> : null}
-                </View>
-                <Text style={styles.announceLabel}>
-                  Send as an announcement to all riders
-                </Text>
-              </Pressable>
-            ) : null}
-          </Composer>
-        ) : (
-          <ComposerNote>
-            You'll join the group chat once you've paid for your seat. Until
-            then you'll see the organiser's announcements here.
-          </ComposerNote>
-        )}
+        <Composer
+          value={draft}
+          onChange={setDraft}
+          onSend={submit}
+          sending={send.isPending}
+          placeholder={
+            asAnnouncement && isOrganiser
+              ? 'Write an announcement'
+              : 'Message the group'
+          }
+          sendLabel={
+            asAnnouncement && isOrganiser ? 'Send announcement' : 'Send'
+          }
+          error={send.error?.message}
+        >
+          {isOrganiser ? (
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: asAnnouncement }}
+              onPress={() => setAsAnnouncement(v => !v)}
+              style={styles.announceToggle}
+              hitSlop={6}
+            >
+              <View style={[styles.check, asAnnouncement && styles.checkOn]}>
+                {asAnnouncement ? <Text style={styles.tick}>✓</Text> : null}
+              </View>
+              <Text style={styles.announceLabel}>
+                Send as an announcement to all riders
+              </Text>
+            </Pressable>
+          ) : null}
+        </Composer>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

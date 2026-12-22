@@ -6,6 +6,10 @@ import { riderMeta, YourTripScreen } from '../YourTripScreen';
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/store', () => ({ useAppSelector: () => ({ id: 'arjun' }) }));
+const mockOpenGroupChat = jest.fn();
+jest.mock('@/features/chat/useOpenGroupChat', () => ({
+  useOpenGroupChat: () => mockOpenGroupChat,
+}));
 jest.mock('@/features/chat/api', () => ({
   ...jest.requireActual('@/features/chat/api'),
   useUnreadCounts: () => ({ data: {} }),

@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { selectUser } from '@/features/auth/authSlice';
-import { chatAccess, useUnreadCounts } from '@/features/chat/api';
+import { useUnreadCounts } from '@/features/chat/api';
+import { useOpenGroupChat } from '@/features/chat/useOpenGroupChat';
 import { UnreadBadge } from '@/features/chat/ChatEntry';
 import { MessagesButton } from '@/features/messages/MessagesButton';
 import { Icon } from '@/components/Icon';
@@ -35,7 +36,6 @@ function TripRow({
   onPress: () => void;
   onOpenChat: () => void;
 }) {
-  const chat = past ? 'none' : chatAccess(false, item);
   const badge =
     past && item.status === 'paid'
       ? { label: 'Completed', bg: colors.divider, fg: colors.textBody }
@@ -63,7 +63,7 @@ function TripRow({
         {formatTripDates(item.trip.start_date, item.trip.end_date)} · From{' '}
         {item.trip.start_city}
       </Text>
-      {chat !== 'none' ? (
+      {!past ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
@@ -74,9 +74,7 @@ function TripRow({
           hitSlop={4}
         >
           <Icon name="chat" size={18} color={colors.primary} />
-          <Text style={styles.chatLabel}>
-            {chat === 'full' ? 'Trip chat' : 'Announcements'}
-          </Text>
+          <Text style={styles.chatLabel}>Trip chat</Text>
           <UnreadBadge count={unread} />
         </Pressable>
       ) : null}
@@ -91,6 +89,7 @@ export function MyTripsScreen() {
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data = [], isLoading } = useMyTrips(userId);
   const { data: unread } = useUnreadCounts(userId);
+  const openGroupChat = useOpenGroupChat();
   const [tab, setTab] = useState<'upcoming' | 'past'>('upcoming');
   const { upcoming, past } = splitMyTrips(data);
   const list = tab === 'upcoming' ? upcoming : past;
@@ -149,9 +148,11 @@ export function MyTripsScreen() {
                 })
               }
               onOpenChat={() =>
-                navigation.navigate('Chat', {
+                openGroupChat({
                   tripId: item.trip.id,
                   title: item.trip.title,
+                  isOrganiser: false,
+                  registration: item,
                 })
               }
             />

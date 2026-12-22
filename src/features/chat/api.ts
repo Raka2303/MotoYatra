@@ -170,23 +170,49 @@ export function useMarkChatRead(
   }, [tripId, userId, messageCount, enabled, queryClient]);
 }
 
-/** What a user can do in a trip's chat. */
-export type ChatAccess = 'full' | 'announcements' | 'none';
+/** Whether a user can open a trip's group chat: organiser and paid riders only. */
+export type ChatAccess = 'full' | 'none';
 
 export function chatAccess(
   isOrganiser: boolean,
-  registration: Pick<Registration, 'status' | 'payment_due_at'> | null,
-  now = new Date(),
+  registration: Pick<Registration, 'status'> | null,
 ): ChatAccess {
-  if (isOrganiser || registration?.status === 'paid') {
-    return 'full';
+  return isOrganiser || registration?.status === 'paid' ? 'full' : 'none';
+}
+
+/** The pop-up shown to a rider who taps the group chat before paying. */
+export type ChatPrompt = {
+  title: string;
+  message: string;
+  /** The next step for their booking, if there is one to take now. */
+  action?: { label: string; to: 'details' | 'payment' };
+};
+
+export function groupChatPrompt(
+  registration: Pick<Registration, 'status'> | null,
+): ChatPrompt {
+  const title = 'Group chat is for paid riders';
+  switch (registration?.status) {
+    case 'approved':
+      return {
+        title,
+        message:
+          "You're approved for this trip. Pay to confirm your seat and join the group chat with the organiser and other riders.",
+        action: { label: 'Pay now', to: 'payment' },
+      };
+    case 'requested':
+    case 'waitlisted':
+      return {
+        title,
+        message:
+          "Your request is waiting for the organiser. Once you're approved and have paid, you can join the group chat.",
+      };
+    default:
+      return {
+        title,
+        message:
+          'Register for this trip to join the group chat. Book a seat, and once the organiser approves you and you pay, you can chat with everyone on the trip.',
+        action: { label: 'Book a seat', to: 'details' },
+      };
   }
-  if (
-    registration?.status === 'approved' &&
-    (!registration.payment_due_at ||
-      new Date(registration.payment_due_at) > now)
-  ) {
-    return 'announcements';
-  }
-  return 'none';
 }
