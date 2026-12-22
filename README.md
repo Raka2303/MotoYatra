@@ -93,13 +93,13 @@ Payouts to organisers' bank accounts (Razorpay Route) are not wired yet: they ne
 
 Each trip has a group chat in `messages`, with live updates through Supabase Realtime.
 
-- The organiser and paid riders can read and post.
-- Approved riders who haven't paid yet see only announcements, so organisers can reach them before payment.
-- The group chat opens from the chat icon at the top right of Trip details (riders) and Manage trip (organisers).
+- Only the organiser and paid riders can read and post. Riders who haven't paid (including approved ones) see nothing in it.
+- Riders see the chat icon on My trips, Your trip and Trip details. If they haven't paid, tapping it shows a pop-up with their next step: book a seat, wait for approval, or pay.
+- Organisers open it from Manage trip. To reach a rider who hasn't paid, they message them privately.
 - Only the organiser can post an announcement ("New announcement" on Manage trip). The latest one is pinned at the top of the chat.
 - `chat_reads` stores when each person last opened a chat. `chat_unread_counts()` powers the unread badges on My trips, Trip details and the organiser's trip cards.
 
-The rules live in `supabase/migrations/20261217100000_trip_chat.sql`, and `npm run db:test` checks them.
+The rules live in `supabase/migrations/20261217100000_trip_chat.sql` and `20261222100000_paid_only_group_chat.sql`, and `npm run db:test` checks them.
 
 ## One-to-one chats
 

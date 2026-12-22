@@ -3,7 +3,7 @@ import React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { ChatMessage } from '@/lib/database.types';
 import { chatDayLabel, formatTime } from '@/lib/format';
-import { chatAccess, mergeMessages } from '../api';
+import { chatAccess, groupChatPrompt, mergeMessages } from '../api';
 import { ChatScreen, chatRows } from '../ChatScreen';
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
@@ -91,29 +91,26 @@ describe('chat helpers', () => {
     expect(mergeMessages(list, [a])).toBe(list);
   });
 
-  it('gives organisers and paid riders the chat, approved riders announcements', () => {
-    const now = new Date('2026-12-17T10:00:00Z');
-    expect(chatAccess(true, null, now)).toBe('full');
-    expect(
-      chatAccess(false, { status: 'paid', payment_due_at: null }, now),
-    ).toBe('full');
-    expect(
-      chatAccess(
-        false,
-        { status: 'approved', payment_due_at: '2026-12-18T10:00:00Z' },
-        now,
-      ),
-    ).toBe('announcements');
-    expect(
-      chatAccess(
-        false,
-        { status: 'approved', payment_due_at: '2026-12-16T10:00:00Z' },
-        now,
-      ),
-    ).toBe('none');
-    expect(
-      chatAccess(false, { status: 'requested', payment_due_at: null }, now),
-    ).toBe('none');
+  it('gives the group chat to the organiser and paid riders only', () => {
+    expect(chatAccess(true, null)).toBe('full');
+    expect(chatAccess(false, { status: 'paid' })).toBe('full');
+    expect(chatAccess(false, { status: 'approved' })).toBe('none');
+    expect(chatAccess(false, { status: 'requested' })).toBe('none');
+    expect(chatAccess(false, null)).toBe('none');
+  });
+
+  it('prompts unpaid riders with their next booking step', () => {
+    expect(groupChatPrompt({ status: 'approved' }).action).toEqual({
+      label: 'Pay now',
+      to: 'payment',
+    });
+    expect(groupChatPrompt({ status: 'requested' }).action).toBeUndefined();
+    expect(groupChatPrompt({ status: 'waitlisted' }).action).toBeUndefined();
+    expect(groupChatPrompt(null).action).toEqual({
+      label: 'Book a seat',
+      to: 'details',
+    });
+    expect(groupChatPrompt({ status: 'cancelled' }).action?.to).toBe('details');
   });
 
   it('labels days in India time and lists newest first', () => {
@@ -196,20 +193,13 @@ describe('ChatScreen', () => {
     );
   });
 
-  it('shows approved riders announcements without a message box', async () => {
+  it('keeps riders who have not paid out, even approved ones', async () => {
     mockRegistration = {
       status: 'approved',
       payment_due_at: new Date(Date.now() + 3_600_000).toISOString(),
     };
     await renderChat();
-    expect(screen.getByText('No announcements yet.')).toBeTruthy();
+    expect(screen.getByText(/riders who have paid for this trip/)).toBeTruthy();
     expect(screen.queryByLabelText('Message')).toBeNull();
-    expect(screen.getByText(/once you've paid for your seat/)).toBeTruthy();
-  });
-
-  it('keeps people without a seat out', async () => {
-    mockRegistration = { status: 'requested', payment_due_at: null };
-    await renderChat();
-    expect(screen.getByText(/organiser and riders with a seat/)).toBeTruthy();
   });
 });
