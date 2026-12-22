@@ -15,7 +15,7 @@ jest.mock('@/store', () => ({
   useAppSelector: () => ({ id: 'rider-1', phone: '919999900003' }),
 }));
 jest.mock('@/features/trips/tripDetailsApi', () => ({
-  useTrip: () => ({
+  useTripQuery: () => ({
     data: {
       id: 'trip-1',
       title: 'Spiti Valley Circuit',

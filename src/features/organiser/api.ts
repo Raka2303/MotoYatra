@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken } from '@reduxjs/toolkit/query';
 import type {
   Organiser,
   Profile,
@@ -11,75 +11,12 @@ import type {
   UserRole,
 } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
-import { profileKey } from '@/features/profile/api';
-import { tripsKey } from '@/features/trips/api';
-import { tripKey } from '@/features/trips/tripDetailsApi';
+import { api, run } from '@/store/api';
 import type { TripPayload } from './tripForm';
-
-export const organiserKey = (userId: string) => ['organiser', userId] as const;
-export const organisedTripsKey = (userId: string) =>
-  ['organised-trips', userId] as const;
-export const tripRequestsKey = (tripId: string) =>
-  ['trip-requests', tripId] as const;
-
-export function useMyOrganiser(userId: string) {
-  return useQuery({
-    queryKey: organiserKey(userId),
-    enabled: !!userId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('organisers')
-        .select('*')
-        .eq('profile_id', userId)
-        .maybeSingle();
-      if (error) {
-        throw error;
-      }
-      return data as Organiser | null;
-    },
-  });
-}
-
-export function useBecomeOrganiser(userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (displayName: string) => {
-      const { data, error } = await supabase
-        .from('organisers')
-        .insert({ profile_id: userId, display_name: displayName })
-        .select()
-        .single();
-      if (error) {
-        throw error;
-      }
-      return data as Organiser;
-    },
-    onSuccess: organiser =>
-      queryClient.setQueryData(organiserKey(userId), organiser),
-  });
-}
 
 export type OrganisedTrip = TripCardData & {
   registrations: Pick<Registration, 'status'>[];
 };
-
-export function useOrganisedTrips(userId: string) {
-  return useQuery({
-    queryKey: organisedTripsKey(userId),
-    enabled: !!userId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('trips')
-        .select('*, seats_left, registrations(status)')
-        .eq('organiser_id', userId)
-        .order('start_date', { ascending: true });
-      if (error) {
-        throw error;
-      }
-      return (data ?? []) as unknown as OrganisedTrip[];
-    },
-  });
-}
 
 export type RiderSummary = Pick<
   Profile,
@@ -99,75 +36,277 @@ export type TripRequest = Pick<
   'id' | 'status' | 'requested_at' | 'decided_at' | 'paid_at'
 > & { rider: RiderSummary | null };
 
-export function useTripRequests(tripId: string) {
-  return useQuery({
-    queryKey: tripRequestsKey(tripId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('registrations')
-        .select(
-          'id, status, requested_at, decided_at, paid_at, rider:profiles(id, name, city, phone, bike_make, bike_model, bike_cc, emergency_contact_name, emergency_contact_phone)',
-        )
-        .eq('trip_id', tripId)
-        .order('requested_at', { ascending: true });
-      if (error) {
-        throw error;
-      }
-      return (data ?? []) as unknown as TripRequest[];
-    },
-  });
-}
-
 export type Decision = Extract<
   RegistrationStatus,
   'approved' | 'waitlisted' | 'rejected'
 >;
 
-export function useRespondToRequest(tripId: string, userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      registrationId,
-      decision,
-    }: {
-      registrationId: string;
-      decision: Decision;
-    }) => {
-      const { error } = await supabase.rpc('respond_to_request', {
-        p_registration_id: registrationId,
-        p_decision: decision,
-      });
-      if (error) {
-        throw error;
-      }
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: tripRequestsKey(tripId) });
-      queryClient.invalidateQueries({ queryKey: organisedTripsKey(userId) });
-      queryClient.invalidateQueries({ queryKey: tripKey(tripId) });
-      queryClient.invalidateQueries({ queryKey: tripsKey });
-    },
-  });
-}
+export type TripForEdit = {
+  trip: Trip;
+  privateDetails: TripPrivateDetails | null;
+  bookedSeats: number;
+  paidSeats: number;
+};
 
-export function useSetAutoApprove(tripId: string, userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (autoApprove: boolean) => {
-      const { error } = await supabase
-        .from('trips')
-        .update({ auto_approve: autoApprove })
-        .eq('id', tripId);
-      if (error) {
-        throw error;
+const organiserApi = api.injectEndpoints({
+  endpoints: build => ({
+    myOrganiser: build.query<Organiser | null, string>({
+      queryFn: userId =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('organisers')
+            .select('*')
+            .eq('profile_id', userId)
+            .maybeSingle();
+          if (error) {
+            throw error;
+          }
+          return data as Organiser | null;
+        }),
+      providesTags: ['Organiser'],
+    }),
+
+    becomeOrganiser: build.mutation<
+      Organiser,
+      { userId: string; displayName: string }
+    >({
+      queryFn: ({ userId, displayName }) =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('organisers')
+            .insert({ profile_id: userId, display_name: displayName })
+            .select()
+            .single();
+          if (error) {
+            throw error;
+          }
+          return data as Organiser;
+        }),
+      invalidatesTags: ['Organiser'],
+    }),
+
+    renameOrganiser: build.mutation<
+      void,
+      { userId: string; displayName: string }
+    >({
+      queryFn: ({ userId, displayName }) =>
+        run(async () => {
+          const { error } = await supabase
+            .from('organisers')
+            .update({ display_name: displayName })
+            .eq('profile_id', userId);
+          if (error) {
+            throw error;
+          }
+        }),
+      invalidatesTags: ['Organiser'],
+    }),
+
+    organisedTrips: build.query<OrganisedTrip[], string>({
+      queryFn: userId =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('trips')
+            .select('*, seats_left, registrations(status)')
+            .eq('organiser_id', userId)
+            .order('start_date', { ascending: true });
+          if (error) {
+            throw error;
+          }
+          return (data ?? []) as unknown as OrganisedTrip[];
+        }),
+      providesTags: ['OrganisedTrips'],
+    }),
+
+    tripRequests: build.query<TripRequest[], string>({
+      queryFn: tripId =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('registrations')
+            .select(
+              'id, status, requested_at, decided_at, paid_at, rider:profiles(id, name, city, phone, bike_make, bike_model, bike_cc, emergency_contact_name, emergency_contact_phone)',
+            )
+            .eq('trip_id', tripId)
+            .order('requested_at', { ascending: true });
+          if (error) {
+            throw error;
+          }
+          return (data ?? []) as unknown as TripRequest[];
+        }),
+      providesTags: (_r, _e, tripId) => [{ type: 'TripRequests', id: tripId }],
+    }),
+
+    respondToRequest: build.mutation<
+      void,
+      { tripId: string; registrationId: string; decision: Decision }
+    >({
+      queryFn: ({ registrationId, decision }) =>
+        run(async () => {
+          const { error } = await supabase.rpc('respond_to_request', {
+            p_registration_id: registrationId,
+            p_decision: decision,
+          });
+          if (error) {
+            throw error;
+          }
+        }),
+      invalidatesTags: (_r, _e, { tripId }) => [
+        { type: 'TripRequests', id: tripId },
+        { type: 'Trip', id: tripId },
+        'OrganisedTrips',
+        'Trips',
+      ],
+    }),
+
+    setAutoApprove: build.mutation<
+      void,
+      { tripId: string; autoApprove: boolean }
+    >({
+      queryFn: ({ tripId, autoApprove }) =>
+        run(async () => {
+          const { error } = await supabase
+            .from('trips')
+            .update({ auto_approve: autoApprove })
+            .eq('id', tripId);
+          if (error) {
+            throw error;
+          }
+        }),
+      invalidatesTags: (_r, _e, { tripId }) => [
+        { type: 'Trip', id: tripId },
+        'OrganisedTrips',
+      ],
+    }),
+
+    tripForEdit: build.query<TripForEdit, string>({
+      queryFn: tripId =>
+        run(async () => {
+          const [trip, priv] = await Promise.all([
+            supabase
+              .from('trips')
+              .select('*, registrations(status)')
+              .eq('id', tripId)
+              .single(),
+            supabase
+              .from('trip_private_details')
+              .select('*')
+              .eq('trip_id', tripId)
+              .maybeSingle(),
+          ]);
+          if (trip.error) {
+            throw trip.error;
+          }
+          if (priv.error) {
+            throw priv.error;
+          }
+          const { registrations, ...row } = trip.data as Trip &
+            Pick<OrganisedTrip, 'registrations'>;
+          return {
+            trip: row as Trip,
+            privateDetails: priv.data as TripPrivateDetails | null,
+            bookedSeats: bookedCount({ registrations }),
+            paidSeats: paidCount({ registrations }),
+          };
+        }),
+      providesTags: (_r, _e, tripId) => [{ type: 'TripEdit', id: tripId }],
+    }),
+
+    saveTrip: build.mutation<
+      string,
+      {
+        userId: string;
+        tripId?: string;
+        payload: TripPayload;
+        status: TripStatus;
       }
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: organisedTripsKey(userId) });
-      queryClient.invalidateQueries({ queryKey: tripKey(tripId) });
-    },
-  });
-}
+    >({
+      queryFn: ({ userId, tripId, payload, status }) =>
+        run(async () => {
+          const row = { ...payload.trip, status, organiser_id: userId };
+          const result = tripId
+            ? await supabase
+                .from('trips')
+                .update(row)
+                .eq('id', tripId)
+                .select('id')
+                .single()
+            : await supabase.from('trips').insert(row).select('id').single();
+          if (result.error) {
+            throw result.error;
+          }
+          const id = (result.data as { id: string }).id;
+          const { error } = await supabase
+            .from('trip_private_details')
+            .upsert({ trip_id: id, ...payload.privateDetails });
+          if (error) {
+            throw error;
+          }
+          return id;
+        }),
+      invalidatesTags: id =>
+        id
+          ? [
+              { type: 'TripEdit', id },
+              { type: 'Trip', id },
+              'OrganisedTrips',
+              'Trips',
+            ]
+          : [],
+    }),
+
+    setTripStatus: build.mutation<
+      string,
+      { tripId: string; status: TripStatus }
+    >({
+      queryFn: ({ tripId, status }) =>
+        run(async () => {
+          const { error } = await supabase
+            .from('trips')
+            .update({ status })
+            .eq('id', tripId);
+          if (error) {
+            throw error;
+          }
+          return tripId;
+        }),
+      invalidatesTags: (_r, _e, { tripId }) => [
+        { type: 'Trip', id: tripId },
+        { type: 'TripEdit', id: tripId },
+        'OrganisedTrips',
+        'Trips',
+      ],
+    }),
+
+    /** Switches the app between rider and organiser screens. */
+    switchMode: build.mutation<void, { userId: string; role: UserRole }>({
+      queryFn: ({ userId, role }) =>
+        run(async () => {
+          const { error } = await supabase
+            .from('profiles')
+            .update({ role })
+            .eq('id', userId);
+          if (error) {
+            throw error;
+          }
+        }),
+      invalidatesTags: ['Profile'],
+    }),
+  }),
+});
+
+export const {
+  useMyOrganiserQuery,
+  useBecomeOrganiserMutation,
+  useRenameOrganiserMutation,
+  useOrganisedTripsQuery,
+  useTripRequestsQuery,
+  useRespondToRequestMutation,
+  useSetAutoApproveMutation,
+  useTripForEditQuery,
+  useSaveTripMutation,
+  useSetTripStatusMutation,
+  useSwitchModeMutation,
+} = organiserApi;
 
 /** Groups a trip's registrations into the sections the requests screen shows. */
 export function groupRequests(requests: TripRequest[]) {
@@ -186,128 +325,6 @@ export function pendingCount(
   trip: Pick<OrganisedTrip, 'registrations'>,
 ): number {
   return trip.registrations.filter(r => r.status === 'requested').length;
-}
-
-export function useTripForEdit(tripId: string | undefined) {
-  return useQuery({
-    queryKey: ['trip-edit', tripId],
-    enabled: !!tripId,
-    queryFn: async () => {
-      const [trip, priv] = await Promise.all([
-        supabase
-          .from('trips')
-          .select('*, registrations(status)')
-          .eq('id', tripId!)
-          .single(),
-        supabase
-          .from('trip_private_details')
-          .select('*')
-          .eq('trip_id', tripId!)
-          .maybeSingle(),
-      ]);
-      if (trip.error) {
-        throw trip.error;
-      }
-      if (priv.error) {
-        throw priv.error;
-      }
-      const { registrations, ...row } = trip.data as Trip &
-        Pick<OrganisedTrip, 'registrations'>;
-      return {
-        trip: row as Trip,
-        privateDetails: priv.data as TripPrivateDetails | null,
-        bookedSeats: bookedCount({ registrations }),
-        paidSeats: paidCount({ registrations }),
-      };
-    },
-  });
-}
-
-export function useSaveTrip(userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      tripId,
-      payload,
-      status,
-    }: {
-      tripId?: string;
-      payload: TripPayload;
-      status: TripStatus;
-    }) => {
-      const row = { ...payload.trip, status, organiser_id: userId };
-      const result = tripId
-        ? await supabase
-            .from('trips')
-            .update(row)
-            .eq('id', tripId)
-            .select('id')
-            .single()
-        : await supabase.from('trips').insert(row).select('id').single();
-      if (result.error) {
-        throw result.error;
-      }
-      const id = (result.data as { id: string }).id;
-      const { error } = await supabase
-        .from('trip_private_details')
-        .upsert({ trip_id: id, ...payload.privateDetails });
-      if (error) {
-        throw error;
-      }
-      return id;
-    },
-    onSuccess: id => {
-      queryClient.invalidateQueries({ queryKey: organisedTripsKey(userId) });
-      queryClient.invalidateQueries({ queryKey: ['trip-edit', id] });
-      queryClient.invalidateQueries({ queryKey: tripKey(id) });
-      queryClient.invalidateQueries({ queryKey: tripsKey });
-    },
-  });
-}
-
-export function useSetTripStatus(userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      tripId,
-      status,
-    }: {
-      tripId: string;
-      status: TripStatus;
-    }) => {
-      const { error } = await supabase
-        .from('trips')
-        .update({ status })
-        .eq('id', tripId);
-      if (error) {
-        throw error;
-      }
-      return tripId;
-    },
-    onSuccess: tripId => {
-      queryClient.invalidateQueries({ queryKey: organisedTripsKey(userId) });
-      queryClient.invalidateQueries({ queryKey: tripKey(tripId) });
-      queryClient.invalidateQueries({ queryKey: tripsKey });
-    },
-  });
-}
-
-/** Switches the app between rider and organiser screens. */
-export function useSwitchMode(userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (role: UserRole) => {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ role })
-        .eq('id', userId);
-      if (error) {
-        throw error;
-      }
-    },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: profileKey(userId) }),
-  });
 }
 
 export type TripTab = 'live' | 'drafts' | 'past';
@@ -397,19 +414,14 @@ export function payoutRows(
     .sort((a, b) => (a.startDate < b.startDate ? 1 : -1));
 }
 
-export function useRenameOrganiser(userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (displayName: string) => {
-      const { error } = await supabase
-        .from('organisers')
-        .update({ display_name: displayName })
-        .eq('profile_id', userId);
-      if (error) {
-        throw error;
-      }
-    },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: organiserKey(userId) }),
-  });
+export function useMyOrganiser(userId: string) {
+  return useMyOrganiserQuery(userId || skipToken);
+}
+
+export function useOrganisedTrips(userId: string) {
+  return useOrganisedTripsQuery(userId || skipToken);
+}
+
+export function useTripForEdit(tripId: string | undefined) {
+  return useTripForEditQuery(tripId ?? skipToken);
 }

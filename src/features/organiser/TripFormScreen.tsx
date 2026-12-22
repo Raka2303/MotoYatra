@@ -18,7 +18,7 @@ import type { TripDifficulty, TripStatus } from '@/lib/database.types';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
-import { useMyOrganiser, useSaveTrip, useTripForEdit } from './api';
+import { useMyOrganiser, useSaveTripMutation, useTripForEdit } from './api';
 import {
   CANCELLATION_OPTIONS,
   INCLUSION_OPTIONS,
@@ -55,7 +55,7 @@ export function TripFormScreen({ route, navigation }: Props) {
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data: organiser } = useMyOrganiser(userId);
   const { data: existing, isLoading } = useTripForEdit(tripId);
-  const save = useSaveTrip(userId);
+  const [saveTrip, save] = useSaveTripMutation();
   const [values, setValues] = useState<TripFormValues>(emptyTripForm);
   const [errors, setErrors] = useState<TripErrors>({});
   const [step, setStep] = useState<Step>(onlyStep ?? 1);
@@ -93,21 +93,19 @@ export function TripFormScreen({ route, navigation }: Props) {
       }
       return;
     }
-    save.mutate(
-      { tripId, payload, status },
-      {
-        onSuccess: id => {
-          if (status === 'draft' || tripId) {
-            navigation.goBack();
-          } else {
-            navigation.replace('ManageTrip', {
-              tripId: id,
-              title: payload.trip.title,
-            });
-          }
-        },
-      },
-    );
+    saveTrip({ userId, tripId, payload, status })
+      .unwrap()
+      .then(id => {
+        if (status === 'draft' || tripId) {
+          navigation.goBack();
+        } else {
+          navigation.replace('ManageTrip', {
+            tripId: id,
+            title: payload.trip.title,
+          });
+        }
+      })
+      .catch(() => undefined); // shown at the bottom of the form
   }
 
   useLayoutEffect(() => {
@@ -122,7 +120,7 @@ export function TripFormScreen({ route, navigation }: Props) {
             <Pressable
               accessibilityRole="button"
               onPress={() => submit('draft')}
-              disabled={save.isPending}
+              disabled={save.isLoading}
               hitSlop={8}
             >
               <Text style={styles.headerAction}>Save draft</Text>
@@ -155,7 +153,7 @@ export function TripFormScreen({ route, navigation }: Props) {
       <Button
         title="Save changes"
         onPress={() => submit(currentStatus)}
-        loading={save.isPending}
+        loading={save.isLoading}
       />
     ) : (
       <View style={styles.footerRow}>
@@ -178,7 +176,7 @@ export function TripFormScreen({ route, navigation }: Props) {
             title="Publish trip"
             style={styles.flex2}
             onPress={() => submit('published')}
-            loading={save.isPending}
+            loading={save.isLoading}
             disabled={!verified}
           />
         )}

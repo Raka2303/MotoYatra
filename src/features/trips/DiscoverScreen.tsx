@@ -17,10 +17,11 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { selectUser } from '@/features/auth/authSlice';
 import { useMyProfile } from '@/features/profile/api';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
-import { filterTrips, regionsOf, useUpcomingTrips } from './api';
+import { filterTrips, regionsOf, useUpcomingTripsQuery } from './api';
 import { TripCard } from './TripCard';
 
 export function DiscoverScreen() {
@@ -35,8 +36,8 @@ export function DiscoverScreen() {
     isError,
     error,
     refetch,
-    isRefetching,
-  } = useUpcomingTrips();
+  } = useUpcomingTripsQuery();
+  const pull = usePullToRefresh(refetch);
 
   const [query, setQuery] = useState('');
   const [region, setRegion] = useState('All');
@@ -133,10 +134,8 @@ export function DiscoverScreen() {
           ItemSeparatorComponent={Separator}
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={() => {
-                refetch();
-              }}
+              refreshing={pull.refreshing}
+              onRefresh={pull.onRefresh}
               tintColor={colors.primary}
             />
           }

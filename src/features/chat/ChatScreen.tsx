@@ -19,18 +19,22 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { Composer } from './Composer';
 import { selectUser } from '@/features/auth/authSlice';
-import { ChatError, useOpenDirectChat } from '@/features/messages/api';
-import { useMyRegistration, useTrip } from '@/features/trips/tripDetailsApi';
+import { useOpenDirectChatMutation } from '@/features/messages/api';
+import {
+  useMyRegistration,
+  useTripQuery,
+} from '@/features/trips/tripDetailsApi';
 import type { ChatMessage } from '@/lib/database.types';
 import { chatDayLabel, formatTime, istDay } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
+import type { ApiError } from '@/store/api';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import {
   chatAccess,
-  useChatMessages,
+  useChatMessagesQuery,
   useMarkChatRead,
-  useSendMessage,
+  useSendMessageMutation,
   useSenderNames,
 } from './api';
 
@@ -68,7 +72,7 @@ export function ChatScreen({ route, navigation }: Props) {
   const { tripId, announce } = route.params;
   const insets = useSafeAreaInsets();
   const userId = useAppSelector(selectUser)?.id ?? '';
-  const { data: trip } = useTrip(tripId);
+  const { data: trip } = useTripQuery(tripId);
   const { data: registration, isLoading: registrationLoading } =
     useMyRegistration(tripId, userId);
   const isOrganiser = !!trip && trip.organiser_id === userId;
@@ -78,15 +82,15 @@ export function ChatScreen({ route, navigation }: Props) {
     isLoading,
     isError,
     refetch,
-  } = useChatMessages(tripId);
+  } = useChatMessagesQuery(tripId);
   const list = useMemo(() => messages ?? [], [messages]);
   const { data: names } = useSenderNames(
     tripId,
     list.map(m => m.sender_id),
   );
   useMarkChatRead(tripId, userId, list.length, access !== 'none');
-  const send = useSendMessage(tripId);
-  const openDirect = useOpenDirectChat();
+  const [sendMessage, send] = useSendMessageMutation();
+  const [openDirect] = useOpenDirectChatMutation();
   const [draft, setDraft] = useState('');
   const [asAnnouncement, setAsAnnouncement] = useState(!!announce);
 
@@ -105,40 +109,41 @@ export function ChatScreen({ route, navigation }: Props) {
   }
 
   function messagePrivately(otherId: string, name: string) {
-    openDirect.mutate(
-      { tripId, otherId },
-      {
-        onSuccess: chatId =>
-          navigation.navigate('DirectChat', {
-            chatId,
-            name,
-            tripTitle: trip?.title ?? '',
-          }),
-        onError: e =>
-          e instanceof ChatError && e.code === 'needs_request'
-            ? navigation.navigate('YourTrip', {
-                tripId,
-                title: trip?.title ?? '',
-              })
-            : Alert.alert('Private message', e.message),
-      },
-    );
+    openDirect({ tripId, otherId })
+      .unwrap()
+      .then(chatId =>
+        navigation.navigate('DirectChat', {
+          chatId,
+          name,
+          tripTitle: trip?.title ?? '',
+        }),
+      )
+      .catch((e: ApiError) =>
+        e.code === 'needs_request'
+          ? navigation.navigate('YourTrip', {
+              tripId,
+              title: trip?.title ?? '',
+            })
+          : Alert.alert('Private message', e.message),
+      );
   }
 
   function submit() {
     const body = draft.trim();
-    if (!body || send.isPending) {
+    if (!body || send.isLoading) {
       return;
     }
-    send.mutate(
-      { body, kind: isOrganiser && asAnnouncement ? 'announcement' : 'chat' },
-      {
-        onSuccess: () => {
-          setDraft('');
-          setAsAnnouncement(false);
-        },
-      },
-    );
+    sendMessage({
+      tripId,
+      body,
+      kind: isOrganiser && asAnnouncement ? 'announcement' : 'chat',
+    })
+      .unwrap()
+      .then(() => {
+        setDraft('');
+        setAsAnnouncement(false);
+      })
+      .catch(() => undefined); // shown under the message box
   }
 
   if (isLoading || registrationLoading || !trip) {
@@ -218,7 +223,7 @@ export function ChatScreen({ route, navigation }: Props) {
           value={draft}
           onChange={setDraft}
           onSend={submit}
-          sending={send.isPending}
+          sending={send.isLoading}
           placeholder={
             asAnnouncement && isOrganiser
               ? 'Write an announcement'

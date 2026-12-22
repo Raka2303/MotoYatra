@@ -14,20 +14,22 @@ import { Badge, SegmentedTabs, SwitchRow } from '@/components/Controls';
 import { selectUser } from '@/features/auth/authSlice';
 import { useUnreadCounts } from '@/features/chat/api';
 import { ChatIconButton } from '@/features/chat/ChatEntry';
-import { useInbox, useOpenDirectChat } from '@/features/messages/api';
-import { useTrip } from '@/features/trips/tripDetailsApi';
+import { useInbox, useOpenDirectChatMutation } from '@/features/messages/api';
+import { useTripQuery } from '@/features/trips/tripDetailsApi';
+import type { ApiError } from '@/store/api';
 import type { TripStatus } from '@/lib/database.types';
 import { formatTripDates, initials, timeAgo } from '@/lib/format';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import {
   groupRequests,
   useMyOrganiser,
-  useSetTripStatus,
-  useRespondToRequest,
-  useSetAutoApprove,
-  useTripRequests,
+  useSetTripStatusMutation,
+  useRespondToRequestMutation,
+  useSetAutoApproveMutation,
+  useTripRequestsQuery,
   type Decision,
   type TripRequest,
 } from './api';
@@ -58,17 +60,17 @@ const ACTIONS: Record<'waiting' | 'approved' | 'waitlisted', Action[]> = {
 export function ManageTripScreen({ route, navigation }: Props) {
   const { tripId } = route.params;
   const userId = useAppSelector(selectUser)?.id ?? '';
-  const { data: trip } = useTrip(tripId);
+  const { data: trip } = useTripQuery(tripId);
   const {
     data: requests = [],
     isLoading,
     refetch,
-    isRefetching,
-  } = useTripRequests(tripId);
+  } = useTripRequestsQuery(tripId);
+  const pull = usePullToRefresh(refetch);
   const { data: organiser } = useMyOrganiser(userId);
-  const respond = useRespondToRequest(tripId, userId);
-  const setStatus = useSetTripStatus(userId);
-  const setAutoApprove = useSetAutoApprove(tripId, userId);
+  const [respondToRequest, respond] = useRespondToRequestMutation();
+  const [setTripStatus, setStatus] = useSetTripStatusMutation();
+  const [setAutoApprove, autoApprove] = useSetAutoApproveMutation();
   const [tab, setTab] = useState<'requests' | 'riders'>('requests');
   const groups = groupRequests(requests);
   const full = !!trip && trip.seats_left <= 0;
@@ -112,28 +114,30 @@ export function ManageTripScreen({ route, navigation }: Props) {
     route.params.title,
   ]);
 
-  const openDirect = useOpenDirectChat();
+  const [openDirect] = useOpenDirectChatMutation();
   const message = (request: TripRequest) => {
     const riderId = request.rider?.id;
     if (!riderId) {
       return;
     }
-    openDirect.mutate(
-      { tripId, otherId: riderId },
-      {
-        onSuccess: chatId =>
-          navigation.navigate('DirectChat', {
-            chatId,
-            name: request.rider?.name ?? 'Rider',
-            tripTitle: trip?.title ?? '',
-          }),
-        onError: e => Alert.alert('Message', e.message),
-      },
-    );
+    openDirect({ tripId, otherId: riderId })
+      .unwrap()
+      .then(chatId =>
+        navigation.navigate('DirectChat', {
+          chatId,
+          name: request.rider?.name ?? 'Rider',
+          tripTitle: trip?.title ?? '',
+        }),
+      )
+      .catch((e: ApiError) => Alert.alert('Message', e.message));
   };
 
   const act = (request: TripRequest, action: Action) =>
-    respond.mutate({ registrationId: request.id, decision: action.decision });
+    respondToRequest({
+      tripId,
+      registrationId: request.id,
+      decision: action.decision,
+    });
 
   return (
     <ScrollView
@@ -141,10 +145,8 @@ export function ManageTripScreen({ route, navigation }: Props) {
       contentContainerStyle={styles.content}
       refreshControl={
         <RefreshControl
-          refreshing={isRefetching}
-          onRefresh={() => {
-            refetch();
-          }}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           tintColor={colors.primary}
         />
       }
@@ -192,8 +194,8 @@ export function ManageTripScreen({ route, navigation }: Props) {
                 key={a.status}
                 label={a.label}
                 primary={a.primary}
-                disabled={setStatus.isPending}
-                onPress={() => setStatus.mutate({ tripId, status: a.status })}
+                disabled={setStatus.isLoading}
+                onPress={() => setTripStatus({ tripId, status: a.status })}
               />
             ))}
           </View>
@@ -240,8 +242,8 @@ export function ManageTripScreen({ route, navigation }: Props) {
       {respond.error ? (
         <Text style={styles.error}>{respond.error.message}</Text>
       ) : null}
-      {setAutoApprove.error ? (
-        <Text style={styles.error}>{setAutoApprove.error.message}</Text>
+      {autoApprove.error ? (
+        <Text style={styles.error}>{autoApprove.error.message}</Text>
       ) : null}
       {isLoading ? <ActivityIndicator color={colors.primary} /> : null}
 
@@ -252,8 +254,8 @@ export function ManageTripScreen({ route, navigation }: Props) {
               label="Approve automatically"
               note="New riders get a seat straight away while seats are left."
               value={trip.auto_approve}
-              disabled={setAutoApprove.isPending}
-              onChange={value => setAutoApprove.mutate(value)}
+              disabled={autoApprove.isLoading}
+              onChange={value => setAutoApprove({ tripId, autoApprove: value })}
             />
           ) : null}
           {!isLoading && !groups.waiting.length ? (
@@ -271,7 +273,7 @@ export function ManageTripScreen({ route, navigation }: Props) {
               )}
               onAction={a => act(r, a)}
               onMessage={() => message(r)}
-              busy={respond.isPending}
+              busy={respond.isLoading}
               note={full ? 'The trip is full. Waitlist or decline.' : null}
             />
           ))}
@@ -295,7 +297,7 @@ export function ManageTripScreen({ route, navigation }: Props) {
               )}
               onAction={a => act(r, a)}
               onMessage={() => message(r)}
-              busy={respond.isPending}
+              busy={respond.isLoading}
             />
           ))}
         </View>
@@ -314,7 +316,7 @@ export function ManageTripScreen({ route, navigation }: Props) {
               actions={r.status === 'approved' ? ACTIONS.approved : []}
               onAction={a => act(r, a)}
               onMessage={() => message(r)}
-              busy={respond.isPending}
+              busy={respond.isLoading}
               badge={
                 r.status === 'paid'
                   ? { label: 'Paid', tone: 'live' }

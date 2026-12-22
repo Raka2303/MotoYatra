@@ -5,6 +5,7 @@ import { toIsoDate } from '@/components/DateField';
 import { Screen } from '@/components/Screen';
 import { selectUser } from '@/features/auth/authSlice';
 import { formatPrice, formatTripDates } from '@/lib/format';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import { payoutRows, useMyOrganiser, useOrganisedTrips } from './api';
@@ -22,7 +23,8 @@ function shortDate(iso: string): string {
 export function PayoutsScreen() {
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data: organiser } = useMyOrganiser(userId);
-  const { data: trips = [], refetch, isRefetching } = useOrganisedTrips(userId);
+  const { data: trips = [], refetch } = useOrganisedTrips(userId);
+  const pull = usePullToRefresh(refetch);
   const today = toIsoDate(new Date());
   const commission = organiser?.commission_rate ?? 0.05;
   const rows = payoutRows(trips, commission, today);
@@ -42,10 +44,8 @@ export function PayoutsScreen() {
       edges={['top']}
       refreshControl={
         <RefreshControl
-          refreshing={isRefetching}
-          onRefresh={() => {
-            refetch();
-          }}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           tintColor={colors.primary}
         />
       }

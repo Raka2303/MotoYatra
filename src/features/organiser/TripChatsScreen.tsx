@@ -15,6 +15,7 @@ import { useUnreadCounts } from '@/features/chat/api';
 import { UnreadBadge } from '@/features/chat/ChatEntry';
 import { useInbox, useInboxLive } from '@/features/messages/api';
 import { InboxRow } from '@/features/messages/InboxScreen';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
@@ -28,7 +29,8 @@ type Props = NativeStackScreenProps<SignedInStackParamList, 'TripChats'>;
 export function TripChatsScreen({ route, navigation }: Props) {
   const { tripId, title } = route.params;
   const userId = useAppSelector(selectUser)?.id ?? '';
-  const { data: inbox, isLoading, refetch, isRefetching } = useInbox(userId);
+  const { data: inbox, isLoading, refetch } = useInbox(userId);
+  const pull = usePullToRefresh(refetch);
   const { data: unread } = useUnreadCounts(userId);
   useInboxLive(userId);
   const chats = (inbox ?? []).filter(c => c.trip_id === tripId);
@@ -42,10 +44,8 @@ export function TripChatsScreen({ route, navigation }: Props) {
       keyExtractor={c => c.chat_id}
       refreshControl={
         <RefreshControl
-          refreshing={isRefetching}
-          onRefresh={() => {
-            refetch();
-          }}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           tintColor={colors.primary}
         />
       }
