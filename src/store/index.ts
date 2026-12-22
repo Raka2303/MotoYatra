@@ -1,14 +1,17 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { useDispatch, useSelector } from 'react-redux';
 import { authReducer } from '@/features/auth/authSlice';
+import { api } from './api';
 
-// Redux holds app state (who is signed in, UI state). Data from Supabase
-// (trips, profiles, registrations) stays in TanStack Query, which handles
-// caching and refetching.
+// Redux Toolkit holds app state (who is signed in), and RTK Query (`api`)
+// holds data loaded from Supabase, with caching and refetching.
 export const store = configureStore({
   reducer: {
     auth: authReducer,
+    [api.reducerPath]: api.reducer,
   },
+  middleware: getDefaultMiddleware =>
+    getDefaultMiddleware().concat(api.middleware),
 });
 
 export type RootState = ReturnType<typeof store.getState>;

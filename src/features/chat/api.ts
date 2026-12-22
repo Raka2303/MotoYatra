@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken } from '@reduxjs/toolkit/query';
 import { useEffect } from 'react';
 import type {
   ChatMessage,
@@ -6,10 +6,8 @@ import type {
   Registration,
 } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
-
-export const chatKey = (tripId: string) => ['chat', tripId] as const;
-export const chatNamesKey = (tripId: string) => ['chat-names', tripId] as const;
-export const unreadKey = (userId: string) => ['chat-unread', userId] as const;
+import { useAppDispatch } from '@/store';
+import { api, run } from '@/store/api';
 
 const COLUMNS = 'id, trip_id, sender_id, body, kind, created_at';
 const PAGE = 200;
@@ -29,122 +27,142 @@ export function mergeMessages<T extends { id: number; created_at: string }>(
   );
 }
 
-/**
- * The latest messages of a trip's chat, oldest first, kept live with Supabase
- * Realtime. The database only returns what this user may read: the whole chat
- * for the organiser and paid riders, announcements for approved riders.
- */
-export function useChatMessages(tripId: string) {
-  const queryClient = useQueryClient();
-  const query = useQuery({
-    queryKey: chatKey(tripId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('messages')
-        .select(COLUMNS)
-        .eq('trip_id', tripId)
-        .order('created_at', { ascending: false })
-        .limit(PAGE);
-      if (error) {
-        throw error;
-      }
-      return ((data ?? []) as ChatMessage[]).reverse();
-    },
+const chatApi = api.injectEndpoints({
+  endpoints: build => ({
+    /**
+     * The latest messages of a trip's chat, oldest first, kept live with
+     * Supabase Realtime while a screen shows them. The database only returns
+     * what this user may read: the organiser and paid riders.
+     */
+    chatMessages: build.query<ChatMessage[], string>({
+      queryFn: tripId =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('messages')
+            .select(COLUMNS)
+            .eq('trip_id', tripId)
+            .order('created_at', { ascending: false })
+            .limit(PAGE);
+          if (error) {
+            throw error;
+          }
+          return ((data ?? []) as ChatMessage[]).reverse();
+        }),
+      providesTags: (_r, _e, tripId) => [{ type: 'Chat', id: tripId }],
+      async onCacheEntryAdded(
+        tripId,
+        { cacheDataLoaded, cacheEntryRemoved, updateCachedData },
+      ) {
+        await cacheDataLoaded.catch(() => undefined);
+        const channel = supabase
+          .channel(`chat:${tripId}:${Math.random().toString(36).slice(2)}`)
+          .on(
+            'postgres_changes',
+            {
+              event: 'INSERT',
+              schema: 'public',
+              table: 'messages',
+              filter: `trip_id=eq.${tripId}`,
+            },
+            payload => {
+              updateCachedData(list =>
+                mergeMessages(list, [payload.new as ChatMessage]),
+              );
+            },
+          )
+          .subscribe();
+        await cacheEntryRemoved;
+        supabase.removeChannel(channel);
+      },
+    }),
+
+    /** Display names of the people in a chat, from their public rider cards. */
+    senderNames: build.query<
+      Record<string, string>,
+      { tripId: string; ids: string[] }
+    >({
+      queryFn: ({ ids }) =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('public_profiles')
+            .select('id, name')
+            .in('id', ids);
+          if (error) {
+            throw error;
+          }
+          const names: Record<string, string> = {};
+          for (const row of (data ?? []) as { id: string; name: string }[]) {
+            names[row.id] = row.name;
+          }
+          return names;
+        }),
+    }),
+
+    sendMessage: build.mutation<
+      ChatMessage,
+      { tripId: string; body: string; kind: MessageKind }
+    >({
+      queryFn: ({ tripId, body, kind }) =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('messages')
+            .insert({ trip_id: tripId, body: body.trim(), kind })
+            .select(COLUMNS)
+            .single();
+          if (error) {
+            throw error;
+          }
+          return data as ChatMessage;
+        }),
+      async onQueryStarted({ tripId }, { dispatch, queryFulfilled }) {
+        const { data: message } = await queryFulfilled;
+        dispatch(
+          chatApi.util.updateQueryData('chatMessages', tripId, list =>
+            mergeMessages(list, [message]),
+          ),
+        );
+      },
+    }),
+
+    /** Unread messages from other people, by trip id. */
+    unreadCounts: build.query<Record<string, number>, string>({
+      queryFn: () =>
+        run(async () => {
+          const { data, error } = await supabase.rpc('chat_unread_counts');
+          if (error) {
+            throw error;
+          }
+          const counts: Record<string, number> = {};
+          for (const row of (data ?? []) as {
+            trip_id: string;
+            unread: number;
+          }[]) {
+            counts[row.trip_id] = row.unread;
+          }
+          return counts;
+        }),
+      providesTags: ['Unread'],
+    }),
+  }),
+});
+
+export const {
+  useChatMessagesQuery,
+  useSenderNamesQuery,
+  useSendMessageMutation,
+} = chatApi;
+
+/** Unread group chat messages by trip id, refreshed every 30 s for the badges. */
+export function useUnreadCounts(userId: string) {
+  return chatApi.useUnreadCountsQuery(userId || skipToken, {
+    pollingInterval: 30_000,
   });
-
-  useEffect(() => {
-    // A unique topic per screen, so two open chat screens don't share a channel.
-    const topic = `chat:${tripId}:${Math.random().toString(36).slice(2)}`;
-    const channel = supabase
-      .channel(topic)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
-          filter: `trip_id=eq.${tripId}`,
-        },
-        payload => {
-          const message = payload.new as ChatMessage;
-          queryClient.setQueryData<ChatMessage[]>(chatKey(tripId), list =>
-            mergeMessages(list ?? [], [message]),
-          );
-        },
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [tripId, queryClient]);
-
-  return query;
 }
 
-/** Display names of the people in a chat, from their public rider cards. */
+/** Display names for a chat's senders; keeps the last names while new ones load. */
 export function useSenderNames(tripId: string, senderIds: string[]) {
   const ids = [...new Set(senderIds)].sort();
-  return useQuery({
-    queryKey: [...chatNamesKey(tripId), ids.join(',')],
-    enabled: ids.length > 0,
-    placeholderData: previous => previous,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('public_profiles')
-        .select('id, name')
-        .in('id', ids);
-      if (error) {
-        throw error;
-      }
-      const names: Record<string, string> = {};
-      for (const row of (data ?? []) as { id: string; name: string }[]) {
-        names[row.id] = row.name;
-      }
-      return names;
-    },
-  });
-}
-
-export function useSendMessage(tripId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ body, kind }: { body: string; kind: MessageKind }) => {
-      const { data, error } = await supabase
-        .from('messages')
-        .insert({ trip_id: tripId, body: body.trim(), kind })
-        .select(COLUMNS)
-        .single();
-      if (error) {
-        throw error;
-      }
-      return data as ChatMessage;
-    },
-    onSuccess: message => {
-      queryClient.setQueryData<ChatMessage[]>(chatKey(tripId), list =>
-        mergeMessages(list ?? [], [message]),
-      );
-    },
-  });
-}
-
-/** Unread messages from other people, by trip id. Refreshes every 30 s. */
-export function useUnreadCounts(userId: string) {
-  return useQuery({
-    queryKey: unreadKey(userId),
-    enabled: !!userId,
-    refetchInterval: 30_000,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('chat_unread_counts');
-      if (error) {
-        throw error;
-      }
-      const counts: Record<string, number> = {};
-      for (const row of (data ?? []) as { trip_id: string; unread: number }[]) {
-        counts[row.trip_id] = row.unread;
-      }
-      return counts;
-    },
-  });
+  return useSenderNamesQuery(ids.length ? { tripId, ids } : skipToken);
 }
 
 /** Marks the chat read whenever the number of messages on screen changes. */
@@ -154,20 +172,21 @@ export function useMarkChatRead(
   messageCount: number,
   enabled: boolean,
 ) {
-  const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
   useEffect(() => {
     if (!enabled) {
       return;
     }
     supabase.rpc('mark_chat_read', { p_trip_id: tripId }).then(({ error }) => {
       if (!error) {
-        queryClient.setQueryData<Record<string, number>>(
-          unreadKey(userId),
-          counts => (counts ? { ...counts, [tripId]: 0 } : counts),
+        dispatch(
+          chatApi.util.updateQueryData('unreadCounts', userId, counts => {
+            counts[tripId] = 0;
+          }),
         );
       }
     });
-  }, [tripId, userId, messageCount, enabled, queryClient]);
+  }, [tripId, userId, messageCount, enabled, dispatch]);
 }
 
 /** Whether a user can open a trip's group chat: organiser and paid riders only. */
@@ -216,3 +235,6 @@ export function groupChatPrompt(
       };
   }
 }
+
+/** For tests that drive the endpoints through a real store. */
+export const chatApiForTests = chatApi;

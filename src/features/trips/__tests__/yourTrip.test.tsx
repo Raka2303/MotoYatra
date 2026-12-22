@@ -1,4 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
 import React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { TripRider } from '@/features/messages/api';
@@ -16,7 +21,7 @@ jest.mock('@/features/chat/api', () => ({
 }));
 let mockRegistration: { status: string; payment_due_at: null } | null = null;
 jest.mock('../tripDetailsApi', () => ({
-  useTrip: () => ({
+  useTripQuery: () => ({
     data: {
       id: 'trip-1',
       title: 'Spiti Valley Circuit',
@@ -92,13 +97,12 @@ jest.mock('@/features/messages/api', () => ({
   }),
   useInbox: () => ({ data: [] }),
   useChatStatusLive: jest.fn(),
-  useOpenDirectChat: () => ({ mutate: jest.fn(), isPending: false }),
-  useRespondChatRequest: () => ({ mutate: mockRespond, isPending: false }),
-  useSendChatRequest: () => ({
-    mutate: mockSendRequest,
-    isPending: false,
-    reset: jest.fn(),
-  }),
+  useOpenDirectChatMutation: () =>
+    require('@/testing/rtk').mockMutation(jest.fn()),
+  useRespondChatRequestMutation: () =>
+    require('@/testing/rtk').mockMutation(mockRespond),
+  useSendChatRequestMutation: () =>
+    require('@/testing/rtk').mockMutation(mockSendRequest),
 }));
 
 const metrics = {
@@ -152,16 +156,18 @@ describe('YourTripScreen', () => {
   it('accepts a request and opens the chat', async () => {
     await renderRiders();
     await fireEvent.press(screen.getByText('Accept & reply'));
-    expect(mockRespond).toHaveBeenCalledWith(
-      { chatId: 'dm-k', accept: true, tripId: 'trip-1' },
-      expect.anything(),
-    );
-    mockRespond.mock.calls[0][1].onSuccess();
-    expect(navigate).toHaveBeenCalledWith('DirectChat', {
+    expect(mockRespond).toHaveBeenCalledWith({
       chatId: 'dm-k',
-      name: 'Karan',
-      tripTitle: 'Spiti Valley Circuit',
+      accept: true,
+      tripId: 'trip-1',
     });
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('DirectChat', {
+        chatId: 'dm-k',
+        name: 'Karan',
+        tripTitle: 'Spiti Valley Circuit',
+      }),
+    );
   });
 
   it('sends a first message as a request', async () => {
@@ -173,10 +179,11 @@ describe('YourTripScreen', () => {
       'Ride together from Manali?',
     );
     await fireEvent.press(screen.getByText('Send request'));
-    expect(mockSendRequest).toHaveBeenCalledWith(
-      { otherId: 'vikram', body: 'Ride together from Manali?' },
-      expect.anything(),
-    );
+    expect(mockSendRequest).toHaveBeenCalledWith({
+      tripId: 'trip-1',
+      otherId: 'vikram',
+      body: 'Ride together from Manali?',
+    });
   });
 
   it('opens an accepted chat', async () => {

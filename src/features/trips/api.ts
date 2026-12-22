@@ -1,8 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
 import type { TripCardData } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
-
-export const tripsKey = ['trips', 'upcoming'] as const;
+import { api, run } from '@/store/api';
 
 export async function fetchUpcomingTrips(
   today = new Date(),
@@ -21,9 +19,16 @@ export async function fetchUpcomingTrips(
   return (data ?? []) as TripCardData[];
 }
 
-export function useUpcomingTrips() {
-  return useQuery({ queryKey: tripsKey, queryFn: () => fetchUpcomingTrips() });
-}
+const tripsApi = api.injectEndpoints({
+  endpoints: build => ({
+    upcomingTrips: build.query<TripCardData[], void>({
+      queryFn: () => run(() => fetchUpcomingTrips()),
+      providesTags: ['Trips'],
+    }),
+  }),
+});
+
+export const { useUpcomingTripsQuery } = tripsApi;
 
 /** Search and region filter used by the Discover screen. */
 export function filterTrips(

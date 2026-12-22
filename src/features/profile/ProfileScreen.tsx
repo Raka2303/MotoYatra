@@ -7,7 +7,7 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { signOut } from '@/features/auth/api';
 import { selectUser } from '@/features/auth/authSlice';
-import { useSwitchMode } from '@/features/organiser/api';
+import { useSwitchModeMutation } from '@/features/organiser/api';
 import { splitMyTrips, useMyTrips } from '@/features/trips/myTripsApi';
 import { initials } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
@@ -22,7 +22,7 @@ export function ProfileScreen() {
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data: profile } = useMyProfile(userId);
   const { data: myTrips = [] } = useMyTrips(userId);
-  const switchMode = useSwitchMode(userId);
+  const [switchModeTo, switchMode] = useSwitchModeMutation();
 
   if (!profile) {
     return null;
@@ -112,9 +112,9 @@ export function ProfileScreen() {
         <Row label="Edit profile" onPress={editProfile} />
         <Row
           label="Switch to organiser mode"
-          status={switchMode.isPending ? 'Switching…' : undefined}
+          status={switchMode.isLoading ? 'Switching…' : undefined}
           tone={colors.primaryDark}
-          onPress={() => switchMode.mutate('organiser')}
+          onPress={() => switchModeTo({ userId, role: 'organiser' })}
           last
         />
       </View>

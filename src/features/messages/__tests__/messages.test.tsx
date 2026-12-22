@@ -34,12 +34,15 @@ jest.mock('../api', () => {
   return {
     ...actual,
     useInbox: () => ({ data: mockInbox }),
-    useDirectMessages: () => ({ data: mockMessages, isLoading: false }),
+    useDirectMessagesQuery: () => ({ data: mockMessages, isLoading: false }),
     useMarkDirectRead: jest.fn(),
-    useSendDirect: () => ({ mutate: mockSend, isPending: false }),
-    useSetBlocked: () => ({ mutate: mockBlock, isPending: false }),
+    useSendDirectMutation: () =>
+      require('@/testing/rtk').mockMutation(mockSend),
+    useSetBlockedMutation: () =>
+      require('@/testing/rtk').mockMutation(mockBlock),
     useChatStatusLive: jest.fn(),
-    useRespondChatRequest: () => ({ mutate: mockRespond, isPending: false }),
+    useRespondChatRequestMutation: () =>
+      require('@/testing/rtk').mockMutation(mockRespond),
   };
 });
 
@@ -109,7 +112,7 @@ describe('DirectChatScreen', () => {
     expect(screen.getByText('Riding the Himalayan?')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Message'), 'Yes! ');
     await fireEvent.press(screen.getByLabelText('Send'));
-    expect(mockSend).toHaveBeenCalledWith('Yes!', expect.anything());
+    expect(mockSend).toHaveBeenCalledWith({ chatId: 'dm-1', body: 'Yes!' });
   });
 
   it('shows a closed chat without a message box', async () => {
@@ -136,15 +139,17 @@ describe('DirectChatScreen', () => {
     expect(screen.queryByLabelText('Message')).toBeNull();
     expect(screen.getByText(/Ananya wants to chat with you/)).toBeTruthy();
     await fireEvent.press(screen.getByText('Accept'));
-    expect(mockRespond).toHaveBeenCalledWith(
-      { chatId: 'dm-1', accept: true, tripId: 'trip-1' },
-      expect.anything(),
-    );
+    expect(mockRespond).toHaveBeenCalledWith({
+      chatId: 'dm-1',
+      accept: true,
+      tripId: 'trip-1',
+    });
     await fireEvent.press(screen.getByText('Decline'));
-    expect(mockRespond).toHaveBeenLastCalledWith(
-      { chatId: 'dm-1', accept: false, tripId: 'trip-1' },
-      expect.anything(),
-    );
+    expect(mockRespond).toHaveBeenLastCalledWith({
+      chatId: 'dm-1',
+      accept: false,
+      tripId: 'trip-1',
+    });
   });
 
   it('tells the sender to wait until the request is accepted', async () => {
