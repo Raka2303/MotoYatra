@@ -1,15 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken } from '@reduxjs/toolkit/query';
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import { organisedTripsKey } from '@/features/organiser/api';
-import { tripsKey } from '@/features/trips/api';
-import { myTripsKey } from '@/features/trips/myTripsApi';
-import {
-  myRegistrationKey,
-  privateDetailsKey,
-  tripKey,
-} from '@/features/trips/tripDetailsApi';
 import type { Payment } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
+import { useAppDispatch } from '@/store';
+import { api, run } from '@/store/api';
 
 /** Calls a Supabase Edge Function and turns its { error } reply into a readable Error. */
 export async function callFunction<T>(
@@ -78,83 +72,105 @@ export function confirmPayment(
   });
 }
 
+/** Everything that changes when a seat is paid, cancelled or refunded. */
+const bookingTags = (tripId: string) =>
+  [
+    { type: 'Registration', id: tripId },
+    { type: 'PrivateDetails', id: tripId },
+    { type: 'Trip', id: tripId },
+    'Trips',
+    'MyTrips',
+    'Payment',
+    'RefundQuote',
+    'Unread',
+  ] as const;
+
+const paymentsApi = api.injectEndpoints({
+  endpoints: build => ({
+    /** The rider's latest payment for a registration (for the receipt). */
+    payment: build.query<Payment | null, string>({
+      queryFn: registrationId =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('payments')
+            .select('*')
+            .eq('registration_id', registrationId)
+            .neq('status', 'created')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (error) {
+            throw error;
+          }
+          return data as Payment | null;
+        }),
+      providesTags: ['Payment'],
+    }),
+
+    /** What the rider would get back if they cancelled their paid seat today, in paise. */
+    refundQuote: build.query<number, string>({
+      queryFn: registrationId =>
+        run(async () => {
+          const { data, error } = await supabase.rpc('refund_quote', {
+            p_registration_id: registrationId,
+          });
+          if (error) {
+            throw error;
+          }
+          return Number(data ?? 0);
+        }),
+      providesTags: ['RefundQuote'],
+    }),
+
+    cancelBooking: build.mutation<
+      { refundPaise: number },
+      { tripId: string; registrationId: string }
+    >({
+      queryFn: ({ registrationId }) =>
+        run(() =>
+          callFunction<{ refundPaise: number }>('cancel-booking', {
+            registrationId,
+          }),
+        ),
+      invalidatesTags: (_r, _e, { tripId }) => [...bookingTags(tripId)],
+    }),
+
+    cancelTrip: build.mutation<{ refunded: number }, string>({
+      queryFn: tripId =>
+        run(() =>
+          callFunction<{ refunded: number }>('cancel-trip', { tripId }),
+        ),
+      invalidatesTags: (_r, _e, tripId) => [
+        { type: 'Trip', id: tripId },
+        { type: 'TripEdit', id: tripId },
+        { type: 'TripRequests', id: tripId },
+        'OrganisedTrips',
+        'Trips',
+      ],
+    }),
+  }),
+});
+
+export const {
+  usePaymentQuery,
+  useRefundQuoteQuery,
+  useCancelBookingMutation,
+  useCancelTripMutation,
+} = paymentsApi;
+
 /** Refreshes everything that changes when a seat is paid, cancelled or refunded. */
-export function useRefreshBooking(tripId: string, userId: string) {
-  const queryClient = useQueryClient();
+export function useRefreshBooking(tripId: string) {
+  const dispatch = useAppDispatch();
   return () => {
-    queryClient.invalidateQueries({
-      queryKey: myRegistrationKey(tripId, userId),
-    });
-    queryClient.invalidateQueries({ queryKey: privateDetailsKey(tripId) });
-    queryClient.invalidateQueries({ queryKey: tripKey(tripId) });
-    queryClient.invalidateQueries({ queryKey: tripsKey });
-    queryClient.invalidateQueries({ queryKey: myTripsKey(userId) });
-    queryClient.invalidateQueries({ queryKey: ['payment'] });
+    dispatch(api.util.invalidateTags([...bookingTags(tripId)]));
   };
 }
 
-/** The rider's latest payment for a registration (for the receipt). */
-export function usePayment(registrationId: string) {
-  return useQuery({
-    queryKey: ['payment', registrationId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('payments')
-        .select('*')
-        .eq('registration_id', registrationId)
-        .neq('status', 'created')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) {
-        throw error;
-      }
-      return data as Payment | null;
-    },
-  });
-}
-
-/** What the rider would get back if they cancelled their paid seat today, in paise. */
 export function useRefundQuote(
   registrationId: string | undefined,
   enabled: boolean,
 ) {
-  return useQuery({
-    queryKey: ['refund-quote', registrationId],
-    enabled: enabled && !!registrationId,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('refund_quote', {
-        p_registration_id: registrationId,
-      });
-      if (error) {
-        throw error;
-      }
-      return Number(data ?? 0);
-    },
-  });
-}
-
-export function useCancelBooking(tripId: string, userId: string) {
-  const refresh = useRefreshBooking(tripId, userId);
-  return useMutation({
-    mutationFn: (registrationId: string) =>
-      callFunction<{ refundPaise: number }>('cancel-booking', {
-        registrationId,
-      }),
-    onSuccess: refresh,
-  });
-}
-
-export function useCancelTrip(userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (tripId: string) =>
-      callFunction<{ refunded: number }>('cancel-trip', { tripId }),
-    onSettled: (_data, _error, tripId) => {
-      queryClient.invalidateQueries({ queryKey: organisedTripsKey(userId) });
-      queryClient.invalidateQueries({ queryKey: tripKey(tripId) });
-      queryClient.invalidateQueries({ queryKey: ['trip-edit', tripId] });
-      queryClient.invalidateQueries({ queryKey: tripsKey });
-    },
-  });
+  return useRefundQuoteQuery(
+    enabled && registrationId ? registrationId : skipToken,
+  );
 }

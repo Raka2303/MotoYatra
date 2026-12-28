@@ -1,4 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
 import React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { ChatMessage } from '@/lib/database.types';
@@ -13,7 +18,7 @@ jest.mock('@/store', () => ({ useAppSelector: () => mockUser }));
 
 let mockRegistration: { status: string; payment_due_at: string | null } | null;
 jest.mock('@/features/trips/tripDetailsApi', () => ({
-  useTrip: () => ({
+  useTripQuery: () => ({
     data: {
       id: 'trip-1',
       title: 'Spiti Valley Circuit',
@@ -26,7 +31,8 @@ jest.mock('@/features/trips/tripDetailsApi', () => ({
 
 const mockOpen = jest.fn();
 jest.mock('@/features/messages/api', () => ({
-  useOpenDirectChat: () => ({ mutate: mockOpen }),
+  useOpenDirectChatMutation: () =>
+    require('@/testing/rtk').mockMutation(mockOpen),
 }));
 
 const mockSend = jest.fn();
@@ -35,10 +41,11 @@ jest.mock('../api', () => {
   const actual = jest.requireActual('../api');
   return {
     ...actual,
-    useChatMessages: () => ({ data: mockMessages, isLoading: false }),
+    useChatMessagesQuery: () => ({ data: mockMessages, isLoading: false }),
     useSenderNames: () => ({ data: { 'rider-2': 'Arjun' } }),
     useMarkChatRead: jest.fn(),
-    useSendMessage: () => ({ mutate: mockSend, isPending: false }),
+    useSendMessageMutation: () =>
+      require('@/testing/rtk').mockMutation(mockSend),
   };
 });
 
@@ -153,10 +160,11 @@ describe('ChatScreen', () => {
     expect(screen.getByText('Arjun')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Message'), ' Hi all ');
     await fireEvent.press(screen.getByLabelText('Send'));
-    expect(mockSend).toHaveBeenCalledWith(
-      { body: 'Hi all', kind: 'chat' },
-      expect.anything(),
-    );
+    expect(mockSend).toHaveBeenCalledWith({
+      tripId: 'trip-1',
+      body: 'Hi all',
+      kind: 'chat',
+    });
     expect(
       screen.queryByText('Send as an announcement to all riders'),
     ).toBeNull();
@@ -164,18 +172,20 @@ describe('ChatScreen', () => {
 
   it('opens a private chat when you tap a name', async () => {
     mockMessages = [msg(2, '2026-12-17T09:05:00Z', { body: 'See you there' })];
-    mockOpen.mockImplementation((_vars, { onSuccess }) => onSuccess('dm-1'));
+    mockOpen.mockReturnValue('dm-1');
     await renderChat();
     await fireEvent.press(screen.getByLabelText('Message Arjun privately'));
-    expect(mockOpen).toHaveBeenCalledWith(
-      { tripId: 'trip-1', otherId: 'rider-2' },
-      expect.anything(),
-    );
-    expect(mockNavigate).toHaveBeenCalledWith('DirectChat', {
-      chatId: 'dm-1',
-      name: 'Arjun',
-      tripTitle: 'Spiti Valley Circuit',
+    expect(mockOpen).toHaveBeenCalledWith({
+      tripId: 'trip-1',
+      otherId: 'rider-2',
     });
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith('DirectChat', {
+        chatId: 'dm-1',
+        name: 'Arjun',
+        tripTitle: 'Spiti Valley Circuit',
+      }),
+    );
   });
 
   it('starts the organiser in announcement mode from "New announcement"', async () => {
@@ -187,10 +197,11 @@ describe('ChatScreen', () => {
       'Pay by Friday',
     );
     await fireEvent.press(screen.getByLabelText('Send announcement'));
-    expect(mockSend).toHaveBeenCalledWith(
-      { body: 'Pay by Friday', kind: 'announcement' },
-      expect.anything(),
-    );
+    expect(mockSend).toHaveBeenCalledWith({
+      tripId: 'trip-1',
+      body: 'Pay by Friday',
+      kind: 'announcement',
+    });
   });
 
   it('keeps riders who have not paid out, even approved ones', async () => {

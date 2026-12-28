@@ -3,18 +3,18 @@ import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
-import { useTrip } from '@/features/trips/tripDetailsApi';
+import { useTripQuery } from '@/features/trips/tripDetailsApi';
 import { formatDateTime, formatPrice, formatTripDates } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
-import { usePayment } from './api';
+import { usePaymentQuery } from './api';
 
 type Props = NativeStackScreenProps<SignedInStackParamList, 'Receipt'>;
 
 export function ReceiptScreen({ route, navigation }: Props) {
   const { tripId, registrationId, notice } = route.params;
-  const { data: trip } = useTrip(tripId);
-  const { data: payment, isLoading } = usePayment(registrationId);
+  const { data: trip } = useTripQuery(tripId);
+  const { data: payment, isLoading } = usePaymentQuery(registrationId);
 
   if (isLoading || !trip) {
     return (

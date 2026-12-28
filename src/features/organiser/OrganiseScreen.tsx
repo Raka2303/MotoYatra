@@ -18,6 +18,7 @@ import { useUnreadCounts } from '@/features/chat/api';
 import { UnreadBadge } from '@/features/chat/ChatEntry';
 import { MessagesButton } from '@/features/messages/MessagesButton';
 import { formatTripDates } from '@/lib/format';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
@@ -44,12 +45,8 @@ export function OrganiseScreen() {
     useNavigation<NativeStackNavigationProp<SignedInStackParamList>>();
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data: organiser } = useMyOrganiser(userId);
-  const {
-    data: trips = [],
-    isLoading,
-    refetch,
-    isRefetching,
-  } = useOrganisedTrips(userId);
+  const { data: trips = [], isLoading, refetch } = useOrganisedTrips(userId);
+  const pull = usePullToRefresh(refetch);
   const { data: unread } = useUnreadCounts(userId);
   const [tab, setTab] = useState<TripTab>('live');
   const today = toIsoDate(new Date());
@@ -71,10 +68,8 @@ export function OrganiseScreen() {
       edges={['top']}
       refreshControl={
         <RefreshControl
-          refreshing={isRefetching}
-          onRefresh={() => {
-            refetch();
-          }}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           tintColor={colors.primary}
         />
       }

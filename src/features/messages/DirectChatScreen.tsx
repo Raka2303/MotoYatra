@@ -21,15 +21,16 @@ import { chatRows, MessageBubble } from '@/features/chat/ChatScreen';
 import { Composer, ComposerNote } from '@/features/chat/Composer';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
+import type { ApiError } from '@/store/api';
 import { colors, fonts, spacing, typography } from '@/theme';
 import {
   useChatStatusLive,
-  useDirectMessages,
+  useDirectMessagesQuery,
   useInbox,
   useMarkDirectRead,
-  useRespondChatRequest,
-  useSendDirect,
-  useSetBlocked,
+  useRespondChatRequestMutation,
+  useSendDirectMutation,
+  useSetBlockedMutation,
   type InboxChat,
 } from './api';
 
@@ -44,13 +45,13 @@ export function DirectChatScreen({ route }: Props) {
     isLoading,
     isError,
     refetch,
-  } = useDirectMessages(chatId);
+  } = useDirectMessagesQuery(chatId);
   const list = useMemo(() => messages ?? [], [messages]);
   const { data: inbox } = useInbox(userId);
   const chat = inbox?.find(c => c.chat_id === chatId);
   useMarkDirectRead(chatId, userId, list.length);
-  const send = useSendDirect(chatId, userId);
-  const setBlocked = useSetBlocked(userId);
+  const [sendDirect, send] = useSendDirectMutation();
+  const [setBlocked, blocking] = useSetBlockedMutation();
   useChatStatusLive(userId);
   const [draft, setDraft] = useState('');
   const rows = useMemo(() => chatRows(list), [list]);
@@ -62,10 +63,13 @@ export function DirectChatScreen({ route }: Props) {
 
   function submit() {
     const body = draft.trim();
-    if (!body || send.isPending) {
+    if (!body || send.isLoading) {
       return;
     }
-    send.mutate(body, { onSuccess: () => setDraft('') });
+    sendDirect({ chatId, body })
+      .unwrap()
+      .then(() => setDraft(''))
+      .catch(() => undefined); // shown under the message box
   }
 
   function toggleBlock() {
@@ -73,7 +77,7 @@ export function DirectChatScreen({ route }: Props) {
       return;
     }
     if (blockedByMe) {
-      setBlocked.mutate({ otherId: chat.other_id, blocked: false });
+      setBlocked({ otherId: chat.other_id, blocked: false });
       return;
     }
     Alert.alert(
@@ -84,8 +88,7 @@ export function DirectChatScreen({ route }: Props) {
         {
           text: 'Block',
           style: 'destructive',
-          onPress: () =>
-            setBlocked.mutate({ otherId: chat.other_id, blocked: true }),
+          onPress: () => setBlocked({ otherId: chat.other_id, blocked: true }),
         },
       ],
     );
@@ -122,7 +125,7 @@ export function DirectChatScreen({ route }: Props) {
             <Pressable
               accessibilityRole="button"
               onPress={toggleBlock}
-              disabled={setBlocked.isPending}
+              disabled={blocking.isLoading}
               hitSlop={8}
             >
               <Text style={styles.block}>
@@ -156,13 +159,13 @@ export function DirectChatScreen({ route }: Props) {
         />
 
         {chat && request !== 'none' ? (
-          <RequestBar chat={chat} name={name} userId={userId} />
+          <RequestBar chat={chat} name={name} />
         ) : canSend ? (
           <Composer
             value={draft}
             onChange={setDraft}
             onSend={submit}
-            sending={send.isPending}
+            sending={send.isLoading}
             placeholder={`Message ${name}`}
             error={send.error?.message}
           />
@@ -179,16 +182,8 @@ export function DirectChatScreen({ route }: Props) {
 }
 
 /** Replaces the composer while a message request is waiting. */
-export function RequestBar({
-  chat,
-  name,
-  userId,
-}: {
-  chat: InboxChat;
-  name: string;
-  userId: string;
-}) {
-  const respond = useRespondChatRequest(userId);
+export function RequestBar({ chat, name }: { chat: InboxChat; name: string }) {
+  const [respondChatRequest, respond] = useRespondChatRequestMutation();
   if (chat.request === 'sent') {
     return (
       <ComposerNote>
@@ -198,10 +193,9 @@ export function RequestBar({
     );
   }
   const answer = (accept: boolean) =>
-    respond.mutate(
-      { chatId: chat.chat_id, accept, tripId: chat.trip_id },
-      { onError: e => Alert.alert('Message request', e.message) },
-    );
+    respondChatRequest({ chatId: chat.chat_id, accept, tripId: chat.trip_id })
+      .unwrap()
+      .catch((e: ApiError) => Alert.alert('Message request', e.message));
   return (
     <View style={styles.requestBar}>
       <Text style={styles.requestText}>
@@ -215,14 +209,14 @@ export function RequestBar({
             title="Decline"
             variant="secondary"
             style={styles.flex}
-            disabled={respond.isPending}
+            disabled={respond.isLoading}
             onPress={() => answer(false)}
           />
         ) : null}
         <Button
           title="Accept"
           style={styles.flex}
-          loading={respond.isPending}
+          loading={respond.isLoading}
           onPress={() => answer(true)}
         />
       </View>

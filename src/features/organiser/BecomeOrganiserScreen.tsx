@@ -6,7 +6,7 @@ import { TextField } from '@/components/TextField';
 import { selectUser } from '@/features/auth/authSlice';
 import { useAppSelector } from '@/store';
 import { colors, fonts, spacing, typography } from '@/theme';
-import { useBecomeOrganiser, useSwitchMode } from './api';
+import { useBecomeOrganiserMutation, useSwitchModeMutation } from './api';
 
 const STEPS = [
   'Tell us the name riders will see, like your club or company.',
@@ -16,8 +16,8 @@ const STEPS = [
 
 export function BecomeOrganiserScreen() {
   const userId = useAppSelector(selectUser)?.id ?? '';
-  const become = useBecomeOrganiser(userId);
-  const switchMode = useSwitchMode(userId);
+  const [becomeOrganiser, become] = useBecomeOrganiserMutation();
+  const [switchMode, switching] = useSwitchModeMutation();
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +28,7 @@ export function BecomeOrganiserScreen() {
     }
     setError(null);
     // Once saved, the app switches to the organiser screens by itself.
-    become.mutate(name.trim());
+    becomeOrganiser({ userId, displayName: name.trim() });
   }
 
   return (
@@ -56,14 +56,14 @@ export function BecomeOrganiserScreen() {
       <Button
         title="Continue as organiser"
         onPress={onSubmit}
-        loading={become.isPending}
+        loading={become.isLoading}
       />
       <Button
         title="Back to rider mode"
         variant="secondary"
         style={styles.back}
-        onPress={() => switchMode.mutate('rider')}
-        loading={switchMode.isPending}
+        onPress={() => switchMode({ userId, role: 'rider' })}
+        loading={switching.isLoading}
       />
     </Screen>
   );
