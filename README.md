@@ -44,6 +44,7 @@ src/
     trips/         Discover (search, region filters, trip cards) and My trips
   lib/             Supabase client, env, formatting, types
   navigation/      auth gate → profile setup → main tabs
+  store/           Redux Toolkit store and the RTK Query API (`api.ts`)
   theme/           colours and fonts from the UI mockups (Royal purple)
 assets/fonts/      Inter and Space Grotesk (SIL Open Font License)
 supabase/
@@ -51,6 +52,15 @@ supabase/
   migrations/      database schema and access rules
   tests/           access-rule checks
 ```
+
+## State management
+
+Redux Toolkit and RTK Query are the only state management.
+
+- `src/store/index.ts` is the Redux store. Slices hold app state, such as the signed-in session (`features/auth/authSlice.ts`).
+- `src/store/api.ts` is the one RTK Query API for everything loaded from Supabase. Each feature adds its endpoints with `api.injectEndpoints` in its own `api.ts`, and screens use the generated hooks (`useTripQuery`, `useSendMessageMutation`, …).
+- Endpoints call Supabase in `queryFn` and return errors as plain `{ message, code? }` objects. Cache tags (`Trip`, `MyTrips`, `Inbox`, …) refresh related data after a change. Chats stay live through Supabase Realtime in `onCacheEntryAdded`.
+- Signing out clears the cached data.
 
 ## Database and access rules
 

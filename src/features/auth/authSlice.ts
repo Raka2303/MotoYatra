@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { api } from '@/store/api';
 import type { AppDispatch, RootState } from '@/store';
 
 type AuthState = {
@@ -49,7 +50,11 @@ export function listenToAuth(dispatch: AppDispatch): () => void {
     }
     dispatch(sessionChanged(session));
   });
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT') {
+      // Drop the previous user's cached data.
+      dispatch(api.util.resetApiState());
+    }
     dispatch(sessionChanged(session));
   });
   return () => data.subscription.unsubscribe();

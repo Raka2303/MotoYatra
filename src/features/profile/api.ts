@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken } from '@reduxjs/toolkit/query';
 import type { Profile, UserRole } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
+import { api, run } from '@/store/api';
 
 export type ProfileInput = Pick<
   Profile,
@@ -13,78 +14,97 @@ export type ProfileInput = Pick<
   | 'emergency_contact_phone'
 >;
 
-export const profileKey = (userId: string) => ['profile', userId] as const;
-
-export function useMyProfile(userId: string) {
-  return useQuery({
-    queryKey: profileKey(userId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .maybeSingle<Profile>();
-      if (error) {
-        throw error;
-      }
-      return data;
-    },
-  });
-}
-
-/** Updates an existing profile. The role can't be changed here. */
-export function useSaveProfile(userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (input: Partial<ProfileInput>) => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .update(input)
-        .eq('id', userId)
-        .select()
-        .single<Profile>();
-      if (error) {
-        throw error;
-      }
-      return data;
-    },
-    onSuccess: data => queryClient.setQueryData(profileKey(userId), data),
-  });
-}
-
 export type SignUpInput = ProfileInput & {
   role: UserRole;
   /** Required for organisers: the club or company name riders see. */
   organiserName?: string;
 };
 
-/** First-time setup: creates the profile with its role, and the organiser record for organisers. */
-export function useCompleteSignUp(userId: string, phone: string | undefined) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ organiserName, ...input }: SignUpInput) => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .insert({ id: userId, phone: phone ?? null, ...input })
-        .select()
-        .single<Profile>();
-      if (error) {
-        throw error;
-      }
-      if (input.role === 'organiser') {
-        const { error: orgError } = await supabase.from('organisers').insert({
-          profile_id: userId,
-          display_name: organiserName ?? input.name,
-        });
-        if (orgError) {
-          throw orgError;
-        }
-      }
-      return data;
-    },
-    onSuccess: data => {
-      queryClient.invalidateQueries({ queryKey: ['organiser', userId] });
-      queryClient.setQueryData(profileKey(userId), data);
-    },
-  });
+const profileApi = api.injectEndpoints({
+  endpoints: build => ({
+    myProfile: build.query<Profile | null, string>({
+      queryFn: userId =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', userId)
+            .maybeSingle<Profile>();
+          if (error) {
+            throw error;
+          }
+          return data;
+        }),
+      providesTags: ['Profile'],
+    }),
+
+    /** Updates an existing profile. The role can't be changed here. */
+    saveProfile: build.mutation<
+      Profile,
+      { userId: string; input: Partial<ProfileInput> }
+    >({
+      queryFn: ({ userId, input }) =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('profiles')
+            .update(input)
+            .eq('id', userId)
+            .select()
+            .single<Profile>();
+          if (error) {
+            throw error;
+          }
+          return data;
+        }),
+      async onQueryStarted({ userId }, { dispatch, queryFulfilled }) {
+        const { data } = await queryFulfilled;
+        dispatch(profileApi.util.upsertQueryData('myProfile', userId, data));
+      },
+    }),
+
+    /** First-time setup: creates the profile with its role, and the organiser record for organisers. */
+    completeSignUp: build.mutation<
+      Profile,
+      { userId: string; phone: string | undefined; input: SignUpInput }
+    >({
+      queryFn: ({ userId, phone, input: { organiserName, ...input } }) =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('profiles')
+            .insert({ id: userId, phone: phone ?? null, ...input })
+            .select()
+            .single<Profile>();
+          if (error) {
+            throw error;
+          }
+          if (input.role === 'organiser') {
+            const { error: orgError } = await supabase
+              .from('organisers')
+              .insert({
+                profile_id: userId,
+                display_name: organiserName ?? input.name,
+              });
+            if (orgError) {
+              throw orgError;
+            }
+          }
+          return data;
+        }),
+      async onQueryStarted({ userId }, { dispatch, queryFulfilled }) {
+        const { data } = await queryFulfilled;
+        dispatch(profileApi.util.upsertQueryData('myProfile', userId, data));
+      },
+      invalidatesTags: ['Organiser'],
+    }),
+  }),
+});
+
+export const {
+  useMyProfileQuery,
+  useSaveProfileMutation,
+  useCompleteSignUpMutation,
+} = profileApi;
+
+export function useMyProfile(userId: string) {
+  return useMyProfileQuery(userId || skipToken);
 }

@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { skipToken } from '@reduxjs/toolkit/query';
 import type { RegistrationStatus } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
+import { api, run } from '@/store/api';
 
 export type MyTrip = {
   id: string;
@@ -15,27 +16,30 @@ export type MyTrip = {
   };
 };
 
-export const myTripsKey = (userId: string) => ['my-trips', userId] as const;
+const myTripsApi = api.injectEndpoints({
+  endpoints: build => ({
+    /** The rider's registrations, newest first, with their trips. */
+    myTrips: build.query<MyTrip[], string>({
+      queryFn: userId =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('registrations')
+            .select(
+              'id, status, payment_due_at, trip:trips(id, title, start_date, end_date, start_city)',
+            )
+            .eq('rider_id', userId)
+            .order('requested_at', { ascending: false });
+          if (error) {
+            throw error;
+          }
+          return ((data ?? []) as unknown as MyTrip[]).filter(r => r.trip);
+        }),
+      providesTags: ['MyTrips'],
+    }),
+  }),
+});
 
-export function useMyTrips(userId: string) {
-  return useQuery({
-    queryKey: myTripsKey(userId),
-    enabled: !!userId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('registrations')
-        .select(
-          'id, status, payment_due_at, trip:trips(id, title, start_date, end_date, start_city)',
-        )
-        .eq('rider_id', userId)
-        .order('requested_at', { ascending: false });
-      if (error) {
-        throw error;
-      }
-      return ((data ?? []) as unknown as MyTrip[]).filter(r => r.trip);
-    },
-  });
-}
+export const { useMyTripsQuery } = myTripsApi;
 
 const CLOSED: RegistrationStatus[] = ['rejected', 'cancelled', 'refunded'];
 
@@ -60,4 +64,8 @@ export function daysUntil(startDate: string, today = new Date()): number {
   const start = new Date(y, m - 1, d);
   const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.round((start.getTime() - t.getTime()) / 86_400_000);
+}
+
+export function useMyTrips(userId: string) {
+  return useMyTripsQuery(userId || skipToken);
 }

@@ -24,14 +24,16 @@ import { ChatIconButton } from '@/features/chat/ChatEntry';
 import { MAX_MESSAGE } from '@/features/chat/Composer';
 import { formatTripDates, initials, timeAgo } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { useAppSelector } from '@/store';
+import type { ApiError } from '@/store/api';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import {
   useChatStatusLive,
   useInbox,
-  useOpenDirectChat,
-  useRespondChatRequest,
-  useSendChatRequest,
+  useOpenDirectChatMutation,
+  useRespondChatRequestMutation,
+  useSendChatRequestMutation,
   useTripRiders,
   type TripRider,
 } from '@/features/messages/api';
@@ -39,7 +41,7 @@ import { daysUntil } from './myTripsApi';
 import {
   useMyRegistration,
   usePrivateDetails,
-  useTrip,
+  useTripQuery,
 } from './tripDetailsApi';
 import { BADGE, startsIn } from './tripStatus';
 
@@ -69,7 +71,7 @@ export function YourTripScreen({ route, navigation }: Props) {
     isLoading: tripLoading,
     isError,
     refetch,
-  } = useTrip(tripId);
+  } = useTripQuery(tripId);
   const { data: registration, isLoading: registrationLoading } =
     useMyRegistration(tripId, userId);
   const isOrganiser = !!trip && trip.organiser_id === userId;
@@ -86,15 +88,13 @@ export function YourTripScreen({ route, navigation }: Props) {
   const { data: unread } = useUnreadCounts(userId);
   const { data: inbox } = useInbox(userId);
   const refetchRiders = ridersQuery.refetch;
-  const refresh = useCallback(() => {
-    refetch();
-    if (going) {
-      refetchRiders();
-    }
+  const refresh = useCallback(async () => {
+    await Promise.all([refetch(), going ? refetchRiders() : null]);
   }, [refetch, refetchRiders, going]);
-  useChatStatusLive(userId, refresh);
-  const openDirect = useOpenDirectChat();
-  const respond = useRespondChatRequest(userId);
+  const pull = usePullToRefresh(refresh);
+  useChatStatusLive(userId);
+  const [openDirect, opening] = useOpenDirectChatMutation();
+  const [respondChatRequest, respond] = useRespondChatRequestMutation();
   const [sheetFor, setSheetFor] = useState<TripRider | null>(null);
 
   const incoming = riders.filter(r => r.state === 'received');
@@ -151,13 +151,10 @@ export function YourTripScreen({ route, navigation }: Props) {
     if (!trip) {
       return;
     }
-    openDirect.mutate(
-      { tripId, otherId: trip.organiser_id },
-      {
-        onSuccess: chatId => openChat(chatId, organiserName),
-        onError: e => Alert.alert('Message the organiser', e.message),
-      },
-    );
+    openDirect({ tripId, otherId: trip.organiser_id })
+      .unwrap()
+      .then(chatId => openChat(chatId, organiserName))
+      .catch((e: ApiError) => Alert.alert('Message the organiser', e.message));
   }
 
   function answer(rider: TripRider, accept: boolean) {
@@ -165,17 +162,14 @@ export function YourTripScreen({ route, navigation }: Props) {
       return;
     }
     const chatId = rider.chat_id;
-    respond.mutate(
-      { chatId, accept, tripId },
-      {
-        onSuccess: () => {
-          if (accept) {
-            openChat(chatId, rider.first_name);
-          }
-        },
-        onError: e => Alert.alert('Message request', e.message),
-      },
-    );
+    respondChatRequest({ chatId, accept, tripId })
+      .unwrap()
+      .then(() => {
+        if (accept) {
+          openChat(chatId, rider.first_name);
+        }
+      })
+      .catch((e: ApiError) => Alert.alert('Message request', e.message));
   }
 
   if (tripLoading || registrationLoading) {
@@ -211,8 +205,8 @@ export function YourTripScreen({ route, navigation }: Props) {
         contentContainerStyle={styles.list}
         refreshControl={
           <RefreshControl
-            refreshing={ridersQuery.isRefetching}
-            onRefresh={refresh}
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
             tintColor={colors.primary}
           />
         }
@@ -290,7 +284,7 @@ export function YourTripScreen({ route, navigation }: Props) {
                 label="Message the organiser"
                 size={52}
                 unread={organiserUnread}
-                disabled={openDirect.isPending}
+                disabled={opening.isLoading}
                 onPress={messageOrganiser}
               />
             ) : null}
@@ -328,13 +322,13 @@ export function YourTripScreen({ route, navigation }: Props) {
                 title="Decline"
                 variant="secondary"
                 style={styles.flex}
-                disabled={respond.isPending}
+                disabled={respond.isLoading}
                 onPress={() => answer(rider, false)}
               />
               <Button
                 title="Accept & reply"
                 style={styles.flex}
-                disabled={respond.isPending}
+                disabled={respond.isLoading}
                 onPress={() => answer(rider, true)}
               />
             </View>
@@ -407,7 +401,6 @@ export function YourTripScreen({ route, navigation }: Props) {
 
       <RequestSheet
         tripId={tripId}
-        userId={userId}
         rider={sheetFor}
         onClose={() => setSheetFor(null)}
       />
@@ -527,17 +520,15 @@ export function RiderAction({
 /** Bottom sheet: write the first message of a chat request. */
 export function RequestSheet({
   tripId,
-  userId,
   rider,
   onClose,
 }: {
   tripId: string;
-  userId: string;
   rider: TripRider | null;
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const send = useSendChatRequest(tripId, userId);
+  const [sendChatRequest, send] = useSendChatRequestMutation();
   const [body, setBody] = useState('');
 
   function close() {
@@ -550,7 +541,10 @@ export function RequestSheet({
     if (!rider || !body.trim()) {
       return;
     }
-    send.mutate({ otherId: rider.rider_id, body }, { onSuccess: close });
+    sendChatRequest({ tripId, otherId: rider.rider_id, body })
+      .unwrap()
+      .then(close)
+      .catch(() => undefined); // shown above the button
   }
 
   return (
@@ -610,7 +604,7 @@ export function RequestSheet({
             ) : null}
             <Button
               title="Send request"
-              loading={send.isPending}
+              loading={send.isLoading}
               disabled={!body.trim()}
               onPress={submit}
             />

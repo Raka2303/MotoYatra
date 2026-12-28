@@ -14,11 +14,15 @@ import { DateField, fromIsoDate, toIsoDate } from '@/components/DateField';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { selectUser } from '@/features/auth/authSlice';
-import { useCancelTrip } from '@/features/payments/api';
+import { useCancelTripMutation } from '@/features/payments/api';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
-import { useSaveTrip, useSetTripStatus, useTripForEdit } from './api';
+import {
+  useSaveTripMutation,
+  useSetTripStatusMutation,
+  useTripForEdit,
+} from './api';
 import {
   CANCELLATION_OPTIONS,
   MAX_SEATS,
@@ -37,9 +41,9 @@ export function EditTripScreen({ route, navigation }: Props) {
   const { tripId } = route.params;
   const userId = useAppSelector(selectUser)?.id ?? '';
   const { data: existing, isLoading } = useTripForEdit(tripId);
-  const save = useSaveTrip(userId);
-  const setStatus = useSetTripStatus(userId);
-  const cancel = useCancelTrip(userId);
+  const [saveTrip, save] = useSaveTripMutation();
+  const [setTripStatus, setStatus] = useSetTripStatusMutation();
+  const [cancelTripNow, cancel] = useCancelTripMutation();
   const [values, setValues] = useState<TripFormValues>(emptyTripForm);
   const [errors, setErrors] = useState<TripErrors>({});
 
@@ -77,10 +81,10 @@ export function EditTripScreen({ route, navigation }: Props) {
     );
     setErrors(next);
     if (payload) {
-      save.mutate(
-        { tripId, payload, status: trip.status },
-        { onSuccess: () => navigation.goBack() },
-      );
+      saveTrip({ userId, tripId, payload, status: trip.status })
+        .unwrap()
+        .then(() => navigation.goBack())
+        .catch(() => undefined); // shown below the form
     }
   }
 
@@ -98,7 +102,10 @@ export function EditTripScreen({ route, navigation }: Props) {
           text: 'Cancel trip',
           style: 'destructive',
           onPress: () =>
-            cancel.mutate(tripId, { onSuccess: () => navigation.popToTop() }),
+            cancelTripNow(tripId)
+              .unwrap()
+              .then(() => navigation.popToTop())
+              .catch(() => undefined), // shown under the button
         },
       ],
     );
@@ -115,7 +122,7 @@ export function EditTripScreen({ route, navigation }: Props) {
         <Button
           title="Save changes"
           onPress={submit}
-          loading={save.isPending}
+          loading={save.isLoading}
         />
       }
     >
@@ -226,9 +233,9 @@ export function EditTripScreen({ route, navigation }: Props) {
               : 'Bookings are closed'
           }
           value={trip.status === 'published'}
-          disabled={setStatus.isPending}
+          disabled={setStatus.isLoading}
           onChange={open =>
-            setStatus.mutate({ tripId, status: open ? 'published' : 'full' })
+            setTripStatus({ tripId, status: open ? 'published' : 'full' })
           }
         />
       ) : null}
@@ -244,11 +251,11 @@ export function EditTripScreen({ route, navigation }: Props) {
           <Pressable
             accessibilityRole="button"
             onPress={cancelTrip}
-            disabled={cancel.isPending}
+            disabled={cancel.isLoading}
             style={styles.dangerButton}
           >
             <Text style={styles.dangerText}>
-              {cancel.isPending
+              {cancel.isLoading
                 ? 'Cancelling and refunding…'
                 : 'Cancel this trip'}
             </Text>

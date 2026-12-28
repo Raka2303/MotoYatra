@@ -19,7 +19,7 @@ import {
   tripTab,
   useMyOrganiser,
   useOrganisedTrips,
-  useSwitchMode,
+  useSwitchModeMutation,
 } from './api';
 
 const KYC: Record<KycStatus, { label: string; tone: string }> = {
@@ -36,7 +36,7 @@ export function OrganiserProfileScreen() {
   const { data: profile } = useMyProfile(userId);
   const { data: organiser } = useMyOrganiser(userId);
   const { data: trips = [] } = useOrganisedTrips(userId);
-  const switchMode = useSwitchMode(userId);
+  const [switchModeTo, switchMode] = useSwitchModeMutation();
 
   if (!profile || !organiser) {
     return null;
@@ -124,9 +124,9 @@ export function OrganiserProfileScreen() {
         />
         <Row
           label="Switch to rider mode"
-          status={switchMode.isPending ? 'Switching…' : undefined}
+          status={switchMode.isLoading ? 'Switching…' : undefined}
           tone={colors.primaryDark}
-          onPress={() => switchMode.mutate('rider')}
+          onPress={() => switchModeTo({ userId, role: 'rider' })}
           last
         />
       </View>

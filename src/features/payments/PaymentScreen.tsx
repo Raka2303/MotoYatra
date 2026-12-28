@@ -12,7 +12,10 @@ import { Screen } from '@/components/Screen';
 import { selectUser } from '@/features/auth/authSlice';
 import { CANCELLATION_OPTIONS } from '@/features/organiser/tripForm';
 import { useMyProfile } from '@/features/profile/api';
-import { useMyRegistration, useTrip } from '@/features/trips/tripDetailsApi';
+import {
+  useMyRegistration,
+  useTripQuery,
+} from '@/features/trips/tripDetailsApi';
 import { formatDateTime, formatPrice, formatTripDates } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
@@ -39,10 +42,10 @@ export function PaymentScreen({ route, navigation }: Props) {
   const { tripId } = route.params;
   const user = useAppSelector(selectUser);
   const userId = user?.id ?? '';
-  const { data: trip } = useTrip(tripId);
+  const { data: trip } = useTripQuery(tripId);
   const { data: registration } = useMyRegistration(tripId, userId);
   const { data: profile } = useMyProfile(userId);
-  const refresh = useRefreshBooking(tripId, userId);
+  const refresh = useRefreshBooking(tripId);
   const [accepted, setAccepted] = useState(false);
   const [stage, setStage] = useState<Stage>('idle');
   const [error, setError] = useState<string | null>(null);

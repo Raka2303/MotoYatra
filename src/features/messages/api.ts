@@ -1,7 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken } from '@reduxjs/toolkit/query';
 import { useEffect } from 'react';
 import { mergeMessages } from '@/features/chat/api';
 import { supabase } from '@/lib/supabase';
+import { useAppDispatch } from '@/store';
+import { api, run, toApiError, type ApiError } from '@/store/api';
 
 /** A private message between two people on a trip. */
 export type DirectMessage = {
@@ -54,12 +56,6 @@ export type TripRider = {
 };
 
 /** An error from the database with a short code the app can act on. */
-export class ChatError extends Error {
-  constructor(message: string, readonly code?: string) {
-    super(message);
-  }
-}
-
 const CHAT_ERRORS: Record<string, string> = {
   cannot_message: "You can't message this person on this trip.",
   needs_request: 'Send a message request first. You can chat once they accept.',
@@ -68,33 +64,226 @@ const CHAT_ERRORS: Record<string, string> = {
   bad_body: 'Write a message of up to 2000 characters.',
 };
 
-function chatError(error: { message: string }): ChatError {
-  return new ChatError(
-    CHAT_ERRORS[error.message] ?? error.message,
-    error.message in CHAT_ERRORS ? error.message : undefined,
-  );
+/** Turns a database error into a readable one, keeping its code (e.g. 'needs_request'). */
+function chatError(error: { message: string; code?: string }): ApiError {
+  return error.message in CHAT_ERRORS
+    ? { message: CHAT_ERRORS[error.message], code: error.message }
+    : toApiError(error);
 }
-
-export const inboxKey = (userId: string) => ['inbox', userId] as const;
-export const directKey = (chatId: string) => ['direct', chatId] as const;
-export const tripRidersKey = (tripId: string) =>
-  ['tripRiders', tripId] as const;
 
 const COLUMNS = 'id, chat_id, sender_id, body, created_at';
 
-/** My private chats, newest first. Refreshes every 30 s for the badges. */
+/** Runs a Supabase call, mapping chat errors to readable messages. */
+async function runChat<T>(
+  fn: () => Promise<T>,
+): Promise<{ data: T } | { error: ApiError }> {
+  try {
+    return { data: await fn() };
+  } catch (e) {
+    return { error: chatError(toApiError(e)) };
+  }
+}
+
+const messagesApi = api.injectEndpoints({
+  endpoints: build => ({
+    /** My private chats, newest first. */
+    inbox: build.query<InboxChat[], string>({
+      queryFn: () =>
+        run(async () => {
+          const { data, error } = await supabase.rpc('my_direct_chats');
+          if (error) {
+            throw error;
+          }
+          return (data ?? []) as InboxChat[];
+        }),
+      providesTags: ['Inbox'],
+    }),
+
+    /** Finds the private chat with someone on a trip, or opens one with the organiser. */
+    openDirectChat: build.mutation<string, { tripId: string; otherId: string }>(
+      {
+        queryFn: ({ tripId, otherId }) =>
+          runChat(async () => {
+            const { data, error } = await supabase.rpc('open_direct_chat', {
+              p_trip_id: tripId,
+              p_other: otherId,
+            });
+            if (error) {
+              throw error;
+            }
+            return data as string;
+          }),
+        invalidatesTags: ['Inbox'],
+      },
+    ),
+
+    /** A private chat's latest messages, kept live while a screen shows them. */
+    directMessages: build.query<DirectMessage[], string>({
+      queryFn: chatId =>
+        run(async () => {
+          const { data, error } = await supabase
+            .from('direct_messages')
+            .select(COLUMNS)
+            .eq('chat_id', chatId)
+            .order('created_at', { ascending: false })
+            .limit(200);
+          if (error) {
+            throw error;
+          }
+          return ((data ?? []) as DirectMessage[]).reverse();
+        }),
+      providesTags: (_r, _e, chatId) => [{ type: 'Direct', id: chatId }],
+      async onCacheEntryAdded(
+        chatId,
+        { cacheDataLoaded, cacheEntryRemoved, updateCachedData },
+      ) {
+        await cacheDataLoaded.catch(() => undefined);
+        const channel = supabase
+          .channel(`direct:${chatId}:${Math.random().toString(36).slice(2)}`)
+          .on(
+            'postgres_changes',
+            {
+              event: 'INSERT',
+              schema: 'public',
+              table: 'direct_messages',
+              filter: `chat_id=eq.${chatId}`,
+            },
+            payload => {
+              updateCachedData(list =>
+                mergeMessages(list, [payload.new as DirectMessage]),
+              );
+            },
+          )
+          .subscribe();
+        await cacheEntryRemoved;
+        supabase.removeChannel(channel);
+      },
+    }),
+
+    sendDirect: build.mutation<DirectMessage, { chatId: string; body: string }>(
+      {
+        queryFn: ({ chatId, body }) =>
+          run(async () => {
+            const { data, error } = await supabase
+              .from('direct_messages')
+              .insert({ chat_id: chatId, body: body.trim() })
+              .select(COLUMNS)
+              .single();
+            if (error) {
+              throw error.code === '42501'
+                ? {
+                    message:
+                      'This chat is closed, so the message was not sent.',
+                    code: error.code,
+                  }
+                : error;
+            }
+            return data as DirectMessage;
+          }),
+        async onQueryStarted({ chatId }, { dispatch, queryFulfilled }) {
+          const { data: message } = await queryFulfilled;
+          dispatch(
+            messagesApi.util.updateQueryData('directMessages', chatId, list =>
+              mergeMessages(list, [message]),
+            ),
+          );
+        },
+        invalidatesTags: ['Inbox'],
+      },
+    ),
+
+    setBlocked: build.mutation<void, { otherId: string; blocked: boolean }>({
+      queryFn: ({ otherId, blocked }) =>
+        run(async () => {
+          const { error } = blocked
+            ? await supabase.from('blocks').insert({ blocked_id: otherId })
+            : await supabase.from('blocks').delete().eq('blocked_id', otherId);
+          if (error) {
+            throw error;
+          }
+        }),
+      invalidatesTags: ['Inbox', 'TripRiders'],
+    }),
+
+    /** The other riders going on a trip, with my chat state with each. */
+    tripRiders: build.query<TripRider[], string>({
+      queryFn: tripId =>
+        run(async () => {
+          const { data, error } = await supabase.rpc('trip_riders', {
+            p_trip_id: tripId,
+          });
+          if (error) {
+            throw error;
+          }
+          return (data ?? []) as TripRider[];
+        }),
+      providesTags: (_r, _e, tripId) => [{ type: 'TripRiders', id: tripId }],
+    }),
+
+    /** Sends a first message to another rider as a message request. */
+    sendChatRequest: build.mutation<
+      string,
+      { tripId: string; otherId: string; body: string }
+    >({
+      queryFn: ({ tripId, otherId, body }) =>
+        runChat(async () => {
+          const { data, error } = await supabase.rpc('send_chat_request', {
+            p_trip_id: tripId,
+            p_other: otherId,
+            p_body: body.trim(),
+          });
+          if (error) {
+            throw error;
+          }
+          return data as string;
+        }),
+      invalidatesTags: (_r, _e, { tripId }) => [
+        { type: 'TripRiders', id: tripId },
+        'Inbox',
+      ],
+    }),
+
+    /** Accepts or declines a message request sent to me. */
+    respondChatRequest: build.mutation<
+      void,
+      { chatId: string; accept: boolean; tripId?: string }
+    >({
+      queryFn: ({ chatId, accept }) =>
+        runChat(async () => {
+          const { error } = await supabase.rpc('respond_chat_request', {
+            p_chat_id: chatId,
+            p_accept: accept,
+          });
+          if (error) {
+            throw error;
+          }
+        }),
+      invalidatesTags: (_r, _e, { tripId }) =>
+        tripId ? ['Inbox', { type: 'TripRiders', id: tripId }] : ['Inbox'],
+    }),
+  }),
+});
+
+export const {
+  useOpenDirectChatMutation,
+  useDirectMessagesQuery,
+  useSendDirectMutation,
+  useSetBlockedMutation,
+  useSendChatRequestMutation,
+  useRespondChatRequestMutation,
+} = messagesApi;
+
+/** My private chats, refreshed every 30 s for the badges. */
 export function useInbox(userId: string) {
-  return useQuery({
-    queryKey: inboxKey(userId),
-    enabled: !!userId,
-    refetchInterval: 30_000,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('my_direct_chats');
-      if (error) {
-        throw error;
-      }
-      return (data ?? []) as InboxChat[];
-    },
+  return messagesApi.useInboxQuery(userId || skipToken, {
+    pollingInterval: 30_000,
+  });
+}
+
+/** Fellow riders on a trip, refreshed every 30 s; skipped until the rider is going. */
+export function useTripRiders(tripId: string, enabled = true) {
+  return messagesApi.useTripRidersQuery(enabled ? tripId : skipToken, {
+    pollingInterval: 30_000,
   });
 }
 
@@ -104,7 +293,7 @@ export function totalUnread(chats: InboxChat[] | undefined): number {
 
 /** Refreshes the inbox whenever a private message I can see arrives. */
 export function useInboxLive(userId: string) {
-  const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
   useEffect(() => {
     if (!userId) {
       return;
@@ -115,110 +304,14 @@ export function useInboxLive(userId: string) {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'direct_messages' },
         () => {
-          queryClient.invalidateQueries({ queryKey: inboxKey(userId) });
+          dispatch(api.util.invalidateTags(['Inbox']));
         },
       )
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [userId, queryClient]);
-}
-
-/** Finds or starts the private chat with someone on a trip. */
-export function useOpenDirectChat() {
-  return useMutation({
-    mutationFn: async ({
-      tripId,
-      otherId,
-    }: {
-      tripId: string;
-      otherId: string;
-    }) => {
-      const { data, error } = await supabase.rpc('open_direct_chat', {
-        p_trip_id: tripId,
-        p_other: otherId,
-      });
-      if (error) {
-        throw chatError(error);
-      }
-      return data as string;
-    },
-  });
-}
-
-export function useDirectMessages(chatId: string) {
-  const queryClient = useQueryClient();
-  const query = useQuery({
-    queryKey: directKey(chatId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('direct_messages')
-        .select(COLUMNS)
-        .eq('chat_id', chatId)
-        .order('created_at', { ascending: false })
-        .limit(200);
-      if (error) {
-        throw error;
-      }
-      return ((data ?? []) as DirectMessage[]).reverse();
-    },
-  });
-
-  useEffect(() => {
-    const channel = supabase
-      .channel(`direct:${chatId}:${Math.random().toString(36).slice(2)}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'direct_messages',
-          filter: `chat_id=eq.${chatId}`,
-        },
-        payload => {
-          queryClient.setQueryData<DirectMessage[]>(directKey(chatId), list =>
-            mergeMessages(list ?? [], [payload.new as DirectMessage]),
-          );
-        },
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [chatId, queryClient]);
-
-  return query;
-}
-
-export function useSendDirect(chatId: string, userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (body: string) => {
-      const { data, error } = await supabase
-        .from('direct_messages')
-        .insert({ chat_id: chatId, body: body.trim() })
-        .select(COLUMNS)
-        .single();
-      if (error) {
-        throw new Error(
-          error.code === '42501'
-            ? 'This chat is closed, so the message was not sent.'
-            : error.message,
-        );
-      }
-      return data as DirectMessage;
-    },
-    onSuccess: message => {
-      queryClient.setQueryData<DirectMessage[]>(directKey(chatId), list =>
-        mergeMessages(list ?? [], [message]),
-      );
-      queryClient.invalidateQueries({ queryKey: inboxKey(userId) });
-    },
-    onError: () => {
-      queryClient.invalidateQueries({ queryKey: inboxKey(userId) });
-    },
-  });
+  }, [userId, dispatch]);
 }
 
 /** Marks the chat read whenever the number of messages on screen changes. */
@@ -227,120 +320,28 @@ export function useMarkDirectRead(
   userId: string,
   messageCount: number,
 ) {
-  const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
   useEffect(() => {
     supabase
       .rpc('mark_direct_read', { p_chat_id: chatId })
       .then(({ error }) => {
         if (!error) {
-          queryClient.setQueryData<InboxChat[]>(inboxKey(userId), chats =>
-            chats?.map(c => (c.chat_id === chatId ? { ...c, unread: 0 } : c)),
+          dispatch(
+            messagesApi.util.updateQueryData('inbox', userId, chats => {
+              const chat = chats.find(c => c.chat_id === chatId);
+              if (chat) {
+                chat.unread = 0;
+              }
+            }),
           );
         }
       });
-  }, [chatId, userId, messageCount, queryClient]);
+  }, [chatId, userId, messageCount, dispatch]);
 }
 
-export function useSetBlocked(userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      otherId,
-      blocked,
-    }: {
-      otherId: string;
-      blocked: boolean;
-    }) => {
-      const { error } = blocked
-        ? await supabase.from('blocks').insert({ blocked_id: otherId })
-        : await supabase.from('blocks').delete().eq('blocked_id', otherId);
-      if (error) {
-        throw error;
-      }
-    },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: inboxKey(userId) }),
-  });
-}
-
-/** The other riders going on a trip, with my chat state with each. */
-export function useTripRiders(tripId: string, enabled = true) {
-  return useQuery({
-    queryKey: tripRidersKey(tripId),
-    enabled,
-    refetchInterval: 30_000,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('trip_riders', {
-        p_trip_id: tripId,
-      });
-      if (error) {
-        throw error;
-      }
-      return (data ?? []) as TripRider[];
-    },
-  });
-}
-
-/** Sends a first message to another rider as a message request. */
-export function useSendChatRequest(tripId: string, userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      otherId,
-      body,
-    }: {
-      otherId: string;
-      body: string;
-    }) => {
-      const { data, error } = await supabase.rpc('send_chat_request', {
-        p_trip_id: tripId,
-        p_other: otherId,
-        p_body: body.trim(),
-      });
-      if (error) {
-        throw chatError(error);
-      }
-      return data as string;
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: tripRidersKey(tripId) });
-      queryClient.invalidateQueries({ queryKey: inboxKey(userId) });
-    },
-  });
-}
-
-/** Accepts or declines a message request sent to me. */
-export function useRespondChatRequest(userId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      chatId,
-      accept,
-    }: {
-      chatId: string;
-      accept: boolean;
-      tripId?: string;
-    }) => {
-      const { error } = await supabase.rpc('respond_chat_request', {
-        p_chat_id: chatId,
-        p_accept: accept,
-      });
-      if (error) {
-        throw chatError(error);
-      }
-    },
-    onSettled: (_data, _error, { tripId }) => {
-      queryClient.invalidateQueries({ queryKey: inboxKey(userId) });
-      if (tripId) {
-        queryClient.invalidateQueries({ queryKey: tripRidersKey(tripId) });
-      }
-    },
-  });
-}
-
-/** Refreshes the inbox when a request I'm part of is accepted or declined. */
-export function useChatStatusLive(userId: string, onChange?: () => void) {
-  const queryClient = useQueryClient();
+/** Refreshes chats and rider lists when a request I'm part of is accepted or declined. */
+export function useChatStatusLive(userId: string) {
+  const dispatch = useAppDispatch();
   useEffect(() => {
     if (!userId) {
       return;
@@ -351,13 +352,15 @@ export function useChatStatusLive(userId: string, onChange?: () => void) {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'direct_chats' },
         () => {
-          queryClient.invalidateQueries({ queryKey: inboxKey(userId) });
-          onChange?.();
+          dispatch(api.util.invalidateTags(['Inbox', 'TripRiders']));
         },
       )
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [userId, queryClient, onChange]);
+  }, [userId, dispatch]);
 }
+
+/** For tests that drive the endpoints through a real store. */
+export const messagesApiForTests = messagesApi;

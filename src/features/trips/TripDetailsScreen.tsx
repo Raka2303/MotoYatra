@@ -16,8 +16,11 @@ import { selectUser } from '@/features/auth/authSlice';
 import { useUnreadCounts } from '@/features/chat/api';
 import { useOpenGroupChat } from '@/features/chat/useOpenGroupChat';
 import { ChatIconButton } from '@/features/chat/ChatEntry';
-import { useOpenDirectChat } from '@/features/messages/api';
-import { useCancelBooking, useRefundQuote } from '@/features/payments/api';
+import { useOpenDirectChatMutation } from '@/features/messages/api';
+import {
+  useCancelBookingMutation,
+  useRefundQuote,
+} from '@/features/payments/api';
 import { formatPrice, formatTripDates, initials } from '@/lib/format';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
@@ -28,9 +31,10 @@ import { DIFFICULTY } from './TripCard';
 import {
   useMyRegistration,
   usePrivateDetails,
-  useRequestToJoin,
-  useTrip,
+  useRequestToJoinMutation,
+  useTripQuery,
 } from './tripDetailsApi';
+import type { ApiError } from '@/store/api';
 
 type Props = NativeStackScreenProps<SignedInStackParamList, 'TripDetails'>;
 
@@ -40,20 +44,26 @@ export function TripDetailsScreen({ route, navigation }: Props) {
   const { tripId } = route.params;
   const insets = useSafeAreaInsets();
   const userId = useAppSelector(selectUser)?.id ?? '';
-  const { data: trip, isLoading, isError, error, refetch } = useTrip(tripId);
+  const {
+    data: trip,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useTripQuery(tripId);
   const { data: registration } = useMyRegistration(tripId, userId);
   const isOrganiser = trip?.organiser_id === userId;
   const isMember = isOrganiser || registration?.status === 'paid';
   const { data: privateDetails } = usePrivateDetails(tripId, isMember);
-  const requestToJoin = useRequestToJoin(tripId, userId);
+  const [joinTrip, requestToJoin] = useRequestToJoinMutation();
   const { data: refundQuote } = useRefundQuote(
     registration?.id,
     registration?.status === 'paid',
   );
-  const cancelBooking = useCancelBooking(tripId, userId);
+  const [cancelSeat, cancelBooking] = useCancelBookingMutation();
   const { data: unread } = useUnreadCounts(userId);
   const openGroupChat = useOpenGroupChat();
-  const openDirect = useOpenDirectChat();
+  const [openDirect, opening] = useOpenDirectChatMutation();
 
   if (isLoading) {
     return (
@@ -96,18 +106,16 @@ export function TripDetailsScreen({ route, navigation }: Props) {
     );
 
   function messageOrganiser() {
-    openDirect.mutate(
-      { tripId, otherId: trip!.organiser_id },
-      {
-        onSuccess: chatId =>
-          navigation.navigate('DirectChat', {
-            chatId,
-            name: trip!.organiser?.display_name ?? 'Organiser',
-            tripTitle: trip!.title,
-          }),
-        onError: e => Alert.alert('Message organiser', e.message),
-      },
-    );
+    openDirect({ tripId, otherId: trip!.organiser_id })
+      .unwrap()
+      .then(chatId =>
+        navigation.navigate('DirectChat', {
+          chatId,
+          name: trip!.organiser?.display_name ?? 'Organiser',
+          tripTitle: trip!.title,
+        }),
+      )
+      .catch((e: ApiError) => Alert.alert('Message organiser', e.message));
   }
 
   function askToCancel() {
@@ -124,7 +132,8 @@ export function TripDetailsScreen({ route, navigation }: Props) {
         {
           text: 'Cancel seat',
           style: 'destructive',
-          onPress: () => cancelBooking.mutate(registration!.id),
+          onPress: () =>
+            cancelSeat({ tripId, registrationId: registration!.id }),
         },
       ],
     );
@@ -256,7 +265,7 @@ export function TripDetailsScreen({ route, navigation }: Props) {
               <ChatIconButton
                 label={`Message ${organiserName}`}
                 onPress={messageOrganiser}
-                disabled={openDirect.isPending}
+                disabled={opening.isLoading}
               />
             ) : null}
           </View>
@@ -343,10 +352,10 @@ export function TripDetailsScreen({ route, navigation }: Props) {
             onPress={() =>
               booking.canPay
                 ? navigation.navigate('Payment', { tripId })
-                : requestToJoin.mutate()
+                : joinTrip(tripId)
             }
             disabled={!booking.canRequest && !booking.canPay}
-            loading={requestToJoin.isPending}
+            loading={requestToJoin.isLoading}
             style={styles.barButton}
           />
         </View>
@@ -372,11 +381,11 @@ export function TripDetailsScreen({ route, navigation }: Props) {
             <Pressable
               accessibilityRole="button"
               onPress={askToCancel}
-              disabled={cancelBooking.isPending}
+              disabled={cancelBooking.isLoading}
               hitSlop={8}
             >
               <Text style={styles.cancelLink}>
-                {cancelBooking.isPending ? 'Cancelling…' : 'Cancel my seat'}
+                {cancelBooking.isLoading ? 'Cancelling…' : 'Cancel my seat'}
               </Text>
             </Pressable>
           </View>

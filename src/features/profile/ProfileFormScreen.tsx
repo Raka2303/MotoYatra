@@ -6,15 +6,18 @@ import { Icon, type IconName } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { selectUser } from '@/features/auth/authSlice';
-import { useMyOrganiser, useRenameOrganiser } from '@/features/organiser/api';
+import {
+  useMyOrganiser,
+  useRenameOrganiserMutation,
+} from '@/features/organiser/api';
 import type { Profile, UserRole } from '@/lib/database.types';
 import { toIndianE164 } from '@/lib/format';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
 import {
-  useCompleteSignUp,
+  useCompleteSignUpMutation,
   useMyProfile,
-  useSaveProfile,
+  useSaveProfileMutation,
   type ProfileInput,
 } from './api';
 
@@ -138,18 +141,16 @@ function ProfileForm({ existing, role, onBack }: FormProps) {
   const navigation = useNavigation();
   const user = useAppSelector(selectUser);
   const userId = user?.id ?? '';
-  const save = useSaveProfile(userId);
-  const signUp = useCompleteSignUp(
-    userId,
-    user?.phone ? `+${user.phone}` : undefined,
-  );
+  const phone = user?.phone ? `+${user.phone}` : undefined;
+  const [saveProfile, save] = useSaveProfileMutation();
+  const [completeSignUp, signUp] = useCompleteSignUpMutation();
   const editing = !!existing;
   const isRider = role === 'rider';
   const mutation = editing ? save : signUp;
 
   const [name, setName] = useState(existing?.name ?? '');
   const { data: organiser } = useMyOrganiser(!isRider && editing ? userId : '');
-  const renameOrganiser = useRenameOrganiser(userId);
+  const [renameOrganiser, rename] = useRenameOrganiserMutation();
   const [organiserName, setOrganiserName] = useState('');
   useEffect(() => {
     if (organiser) {
@@ -209,23 +210,31 @@ function ProfileForm({ existing, role, onBack }: FormProps) {
       ...(isRider ? riderFields : {}),
     };
     if (editing) {
-      save.mutate(input, {
-        onSuccess: async () => {
+      saveProfile({ userId, input })
+        .unwrap()
+        .then(async () => {
           if (organiser && organiserName.trim() !== organiser.display_name) {
-            await renameOrganiser.mutateAsync(organiserName.trim());
+            await renameOrganiser({
+              userId,
+              displayName: organiserName.trim(),
+            }).unwrap();
           }
           if (navigation.canGoBack()) {
             navigation.goBack();
           }
-        },
-      });
+        })
+        .catch(() => undefined); // shown above the save button
     } else {
-      signUp.mutate({
-        name: input.name!,
-        city: input.city ?? null,
-        ...riderFields,
-        role,
-        organiserName: organiserName.trim(),
+      completeSignUp({
+        userId,
+        phone,
+        input: {
+          name: input.name!,
+          city: input.city ?? null,
+          ...riderFields,
+          role,
+          organiserName: organiserName.trim(),
+        },
       });
     }
   }
@@ -318,13 +327,13 @@ function ProfileForm({ existing, role, onBack }: FormProps) {
       {mutation.error ? (
         <Text style={styles.error}>{mutation.error.message}</Text>
       ) : null}
-      {renameOrganiser.error ? (
-        <Text style={styles.error}>{renameOrganiser.error.message}</Text>
+      {rename.error ? (
+        <Text style={styles.error}>{rename.error.message}</Text>
       ) : null}
       <Button
         title={editing ? 'Save changes' : 'Save and continue'}
         onPress={onSave}
-        loading={mutation.isPending}
+        loading={mutation.isLoading || rename.isLoading}
       />
     </Screen>
   );

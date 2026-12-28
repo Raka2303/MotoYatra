@@ -12,6 +12,7 @@ import {
 import { selectUser } from '@/features/auth/authSlice';
 import { UnreadBadge } from '@/features/chat/ChatEntry';
 import { initials, timeAgo } from '@/lib/format';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import type { SignedInStackParamList } from '@/navigation/types';
 import { useAppSelector } from '@/store';
 import { colors, fonts, radius, spacing, typography } from '@/theme';
@@ -41,7 +42,8 @@ export function inboxPreview(chat: InboxChat, userId: string): string {
 
 export function InboxScreen({ navigation }: Props) {
   const userId = useAppSelector(selectUser)?.id ?? '';
-  const { data = [], isLoading, refetch, isRefetching } = useInbox(userId);
+  const { data = [], isLoading, refetch } = useInbox(userId);
+  const pull = usePullToRefresh(refetch);
   useInboxLive(userId);
   useChatStatusLive(userId);
 
@@ -61,10 +63,8 @@ export function InboxScreen({ navigation }: Props) {
       keyExtractor={c => c.chat_id}
       refreshControl={
         <RefreshControl
-          refreshing={isRefetching}
-          onRefresh={() => {
-            refetch();
-          }}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           tintColor={colors.primary}
         />
       }
