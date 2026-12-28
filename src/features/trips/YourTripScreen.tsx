@@ -18,7 +18,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { selectUser } from '@/features/auth/authSlice';
-import { chatAccess, useUnreadCounts } from '@/features/chat/api';
+import { useUnreadCounts } from '@/features/chat/api';
+import { useOpenGroupChat } from '@/features/chat/useOpenGroupChat';
 import { ChatIconButton } from '@/features/chat/ChatEntry';
 import { MAX_MESSAGE } from '@/features/chat/Composer';
 import { formatTripDates, initials, timeAgo } from '@/lib/format';
@@ -78,7 +79,7 @@ export function YourTripScreen({ route, navigation }: Props) {
     !isOrganiser &&
     !!status &&
     ['requested', 'approved', 'waitlisted', 'paid'].includes(status);
-  const groupChat = chatAccess(isOrganiser, registration ?? null);
+  const openGroupChat = useOpenGroupChat();
   const { data: privateDetails } = usePrivateDetails(tripId, status === 'paid');
   const ridersQuery = useTripRiders(tripId, going);
   const riders = useMemo(() => ridersQuery.data ?? [], [ridersQuery.data]);
@@ -113,25 +114,34 @@ export function YourTripScreen({ route, navigation }: Props) {
       headerTitle: tripTitle
         ? () => <HeaderTitle title={tripTitle} subtitle={routeSummary} />
         : undefined,
-      headerRight:
-        groupChat !== 'none'
-          ? () => (
-              <ChatIconButton
-                label={
-                  groupChat === 'full'
-                    ? 'Open group chat'
-                    : 'Open announcements'
-                }
-                unread={groupUnread}
-                size={36}
-                onPress={() =>
-                  navigation.navigate('Chat', { tripId, title: tripTitle })
-                }
-              />
-            )
-          : undefined,
+      headerRight: tripId
+        ? () => (
+            <ChatIconButton
+              label="Open group chat"
+              unread={groupUnread}
+              size={36}
+              onPress={() =>
+                openGroupChat({
+                  tripId,
+                  title: tripTitle,
+                  isOrganiser,
+                  registration: registration ?? null,
+                })
+              }
+            />
+          )
+        : undefined,
     });
-  }, [navigation, tripId, tripTitle, routeSummary, groupChat, groupUnread]);
+  }, [
+    navigation,
+    tripId,
+    tripTitle,
+    routeSummary,
+    groupUnread,
+    openGroupChat,
+    isOrganiser,
+    registration,
+  ]);
 
   function openChat(chatId: string, name: string) {
     navigation.navigate('DirectChat', { chatId, name, tripTitle });

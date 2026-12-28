@@ -167,10 +167,13 @@ select public.mark_chat_read('10000000-0000-0000-0000-000000000001');
 select pg_temp.check((select count(*) from public.chat_unread_counts()) = 0, 'marking read clears the unread count');
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
-select pg_temp.check((select count(*) from public.messages) = 1
-  and (select kind from public.messages limit 1) = 'announcement', 'approved unpaid rider sees announcements only');
-select pg_temp.check((select unread from public.chat_unread_counts()) = 1, 'approved unpaid rider gets an unread announcement');
-select public.mark_chat_read('10000000-0000-0000-0000-000000000001');
+select pg_temp.check((select count(*) from public.messages) = 0, 'approved unpaid rider sees no group chat, not even announcements');
+select pg_temp.check((select count(*) from public.chat_unread_counts()) = 0, 'approved unpaid rider gets no chat unread counts');
+do $$ begin
+  perform public.mark_chat_read('10000000-0000-0000-0000-000000000001');
+  raise exception 'FAILED: unpaid rider marked chat read';
+exception when insufficient_privilege then raise notice 'ok - unpaid rider cannot mark the chat read';
+end $$;
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 select pg_temp.check((select count(*) from public.messages) = 0, 'waitlisted rider sees no chat or announcements');

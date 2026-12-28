@@ -222,8 +222,8 @@ export function ManageTripScreen({ route, navigation }: Props) {
             }
           />
           <Text style={typography.caption}>
-            Announcements reach paid riders and approved riders who haven't paid
-            yet.
+            Announcements reach riders who have paid. To reach someone who
+            hasn't paid yet, message them from their card.
           </Text>
         </View>
       ) : null}

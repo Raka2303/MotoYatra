@@ -13,7 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { Button } from '@/components/Button';
 import { selectUser } from '@/features/auth/authSlice';
-import { chatAccess, useUnreadCounts } from '@/features/chat/api';
+import { useUnreadCounts } from '@/features/chat/api';
+import { useOpenGroupChat } from '@/features/chat/useOpenGroupChat';
 import { ChatIconButton } from '@/features/chat/ChatEntry';
 import { useOpenDirectChat } from '@/features/messages/api';
 import { useCancelBooking, useRefundQuote } from '@/features/payments/api';
@@ -51,6 +52,7 @@ export function TripDetailsScreen({ route, navigation }: Props) {
   );
   const cancelBooking = useCancelBooking(tripId, userId);
   const { data: unread } = useUnreadCounts(userId);
+  const openGroupChat = useOpenGroupChat();
   const openDirect = useOpenDirectChat();
 
   if (isLoading) {
@@ -86,7 +88,6 @@ export function TripDetailsScreen({ route, navigation }: Props) {
     trip.price_paise,
   );
   const isPaid = registration?.status === 'paid';
-  const chat = chatAccess(isOrganiser, registration ?? null);
   const canMessageOrganiser =
     !isOrganiser &&
     !!registration &&
@@ -162,18 +163,21 @@ export function TripDetailsScreen({ route, navigation }: Props) {
               />
             </Svg>
           </Pressable>
-          {chat !== 'none' ? (
-            <View style={[styles.groupChat, { top: insets.top + 8 }]}>
-              <ChatIconButton
-                label={chat === 'full' ? 'Trip chat' : 'Announcements'}
-                unread={unread?.[tripId]}
-                size={44}
-                onPress={() =>
-                  navigation.navigate('Chat', { tripId, title: trip.title })
-                }
-              />
-            </View>
-          ) : null}
+          <View style={[styles.groupChat, { top: insets.top + 8 }]}>
+            <ChatIconButton
+              label="Trip chat"
+              unread={unread?.[tripId]}
+              size={44}
+              onPress={() =>
+                openGroupChat({
+                  tripId,
+                  title: trip.title,
+                  isOrganiser,
+                  registration: registration ?? null,
+                })
+              }
+            />
+          </View>
         </TripBanner>
 
         <View style={styles.body}>
