@@ -381,4 +381,77 @@ select pg_temp.check((select status from public.request_to_join('10000000-0000-0
   'rider can ask again after the window closes');
 reset role;
 
+-- ---------------------------------------------------------------------------
+-- Push notifications
+-- ---------------------------------------------------------------------------
+-- O = ...0a, P = ...0b (paid), U = ...0c (approved, unpaid), S = ...0d
+select pg_temp.check((select count(*) from public.notifications
+  where type = 'group_message' and recipient_id = '00000000-0000-0000-0000-00000000000a') >= 1,
+  'push: organiser hears about a group chat message');
+select pg_temp.check(not exists (select 1 from public.notifications
+  where body = 'Paid rider: Hello group' and recipient_id = '00000000-0000-0000-0000-00000000000b'),
+  'push: the sender is not notified of their own message');
+select pg_temp.check(not exists (select 1 from public.notifications
+  where type = 'group_message' and recipient_id = '00000000-0000-0000-0000-00000000000c'),
+  'push: unpaid riders get no group chat notifications');
+select pg_temp.check(exists (select 1 from public.notifications
+  where type = 'join_request' and recipient_id = '00000000-0000-0000-0000-00000000000a'
+    and data ->> 'tripId' = '10000000-0000-0000-0000-000000000002'),
+  'push: organiser hears about a join request');
+select pg_temp.check(exists (select 1 from public.notifications
+  where type = 'refund' and recipient_id = '00000000-0000-0000-0000-00000000000c' and body like '₹12,500 for%'),
+  'push: rider hears about a refund, with the amount');
+select pg_temp.check(exists (select 1 from public.notifications
+  where type = 'rider_paid' and recipient_id = '00000000-0000-0000-0000-00000000000a'),
+  'push: organiser hears when a rider pays');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+do $$ begin
+  perform 1 from public.notifications;
+  raise exception 'FAILED: a user read the notification queue';
+exception when insufficient_privilege then raise notice 'ok - push: users cannot read the notification queue';
+end $$;
+do $$ begin
+  perform 1 from public.device_tokens;
+  raise exception 'FAILED: a user read device tokens';
+exception when insufficient_privilege then raise notice 'ok - push: users cannot read device tokens';
+end $$;
+do $$ begin
+  perform public.queue_notification('00000000-0000-0000-0000-00000000000a', 'x', 'x', 'x', '{}');
+  raise exception 'FAILED: a user queued a notification';
+exception when insufficient_privilege then raise notice 'ok - push: users cannot queue notifications';
+end $$;
+select public.register_device_token('test-token-0123456789', 'android');
+reset role;
+select pg_temp.check((select profile_id from public.device_tokens where token = 'test-token-0123456789')
+  = '00000000-0000-0000-0000-00000000000b', 'push: rider registers a phone');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select public.register_device_token('test-token-0123456789', 'android');
+reset role;
+select pg_temp.check((select profile_id from public.device_tokens where token = 'test-token-0123456789')
+  = '00000000-0000-0000-0000-00000000000c', 'push: a phone moves to whoever signs in on it');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select public.unregister_device_token('test-token-0123456789');
+reset role;
+select pg_temp.check(exists (select 1 from public.device_tokens where token = 'test-token-0123456789'),
+  'push: nobody can remove someone else''s phone');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select public.unregister_device_token('test-token-0123456789');
+reset role;
+select pg_temp.check(not exists (select 1 from public.device_tokens where token = 'test-token-0123456789'),
+  'push: signing out removes the phone');
+
+-- Pay-soon reminder: U is approved on the Spiti loop.
+update public.registrations set payment_due_at = now() + interval '2 hours'
+  where trip_id = '10000000-0000-0000-0000-000000000001' and rider_id = '00000000-0000-0000-0000-00000000000c';
+select pg_temp.check(public.queue_payment_reminders() = 1, 'push: reminder queued when 3 hours or less are left');
+select pg_temp.check(public.queue_payment_reminders() = 0, 'push: reminder is sent only once');
+
+set local role service_role;
+select pg_temp.check((select count(*) from public.claim_notifications(1000)) >= 5, 'push: server claims the queue');
+select pg_temp.check((select count(*) from public.claim_notifications(1000)) = 0, 'push: claimed rows are not sent twice');
+reset role;
+
 rollback;

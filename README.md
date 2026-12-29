@@ -125,6 +125,34 @@ Riders reach fellow riders on **Your trip**, which opens when a rider taps a tri
 
 The rules live in `supabase/migrations/20261217110000_direct_messages.sql` and `20261217120000_chat_requests.sql`, and `npm run db:test` checks them.
 
+## Push notifications
+
+Push goes through Firebase Cloud Messaging (`@react-native-firebase/messaging`).
+
+| Who        | Gets a notification when                                                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Organisers | a rider asks to join, pays, or cancels a paid seat                                                                                                   |
+| Riders     | their request is approved, declined or waitlisted, 3 hours before the 24-hour payment window ends, booking confirmed, trip cancelled, refund started |
+| Both       | group chat messages and announcements (organiser and paid riders only), private messages, chat requests, accepted requests                           |
+
+How it works:
+
+- Database triggers in `supabase/migrations/20261229100000_push_notifications.sql` add rows to `notifications`, a queue nobody can read from the app. Messages from one chat replace each other on the phone instead of piling up.
+- Each new row pings the `send-push` Edge Function (through `pg_net`), which sends it to every phone in `device_tokens` and drops tokens Firebase says are dead. A `pg_cron` job pings it every minute as a safety net and queues the pay-soon reminders every 10 minutes.
+- The app asks for permission after sign-in, registers the phone with `register_device_token()`, and removes it on log out. While the app is open, notifications show as a banner at the top (not for the chat already on screen). Tapping one opens Manage trip, Payment, Your trip or the chat.
+
+**Run it locally:** `npm run functions` as for payments. Without `FIREBASE_SERVICE_ACCOUNT` in `supabase/functions/.env`, `send-push` only logs each notification (`[push simulated]`), so you can check the triggers without Firebase.
+
+**Real notifications on a phone (Android first):**
+
+1. Create a free project in the [Firebase console](https://console.firebase.google.com) and add an Android app with package `com.motoyatra.app`.
+2. Download `google-services.json` into `android/app/` (git-ignored), then rebuild with `npm run android`. Use a device or an emulator image with Google Play.
+3. In Firebase → Project settings → Service accounts, generate a private key and put it in `supabase/functions/.env` as `FIREBASE_SERVICE_ACCOUNT` (one line of JSON, or `base64 -i key.json`). Restart `npm run functions`. Never commit the key.
+
+iOS also needs a paid Apple Developer account: create an APNs key and upload it in Firebase → Cloud Messaging, add an iOS app with bundle ID `com.motoyatra.app`, put `GoogleService-Info.plist` in `ios/MotoYatra/` (git-ignored), turn on the Push Notifications capability in Xcode, then `cd ios && pod install`. The Podfile now uses dynamic frameworks, which React Native Firebase needs. Push doesn't work on the iOS simulator without that setup.
+
+Without the Firebase files, the app builds and runs normally, just without push.
+
 ## Scripts
 
 | Command                               | What it does                                      |

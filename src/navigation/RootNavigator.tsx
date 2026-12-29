@@ -10,6 +10,8 @@ import {
 import { OtpScreen } from '@/features/auth/OtpScreen';
 import { PhoneScreen } from '@/features/auth/PhoneScreen';
 import { ChatScreen } from '@/features/chat/ChatScreen';
+import { InAppBanner } from '@/features/notifications/InAppBanner';
+import { usePushNotifications } from '@/features/notifications/usePushNotifications';
 import { DirectChatScreen } from '@/features/messages/DirectChatScreen';
 import { InboxScreen } from '@/features/messages/InboxScreen';
 import { TripChatsScreen } from '@/features/organiser/TripChatsScreen';
@@ -121,83 +123,92 @@ function OrganiserTabs() {
   );
 }
 
-function SignedInApp({ role }: { role: UserRole }) {
+/** Push notifications and the in-app banner, while the main app is showing. */
+function PushNotifications({ userId }: { userId: string }) {
+  usePushNotifications(userId);
+  return <InAppBanner />;
+}
+
+function SignedInApp({ role, userId }: { role: UserRole; userId: string }) {
   return (
-    <SignedInStack.Navigator screenOptions={stackHeader}>
-      <SignedInStack.Screen
-        name="Tabs"
-        component={role === 'organiser' ? OrganiserTabs : RiderTabs}
-        options={{ headerShown: false }}
-      />
-      <SignedInStack.Screen
-        name="EditProfile"
-        component={ProfileFormScreen}
-        options={{ title: 'Edit profile' }}
-      />
-      <SignedInStack.Screen
-        name="TripDetails"
-        component={TripDetailsScreen}
-        options={{ headerShown: false }}
-      />
-      <SignedInStack.Screen
-        name="Payment"
-        component={PaymentScreen}
-        options={{ title: 'Confirm and pay' }}
-      />
-      <SignedInStack.Screen
-        name="Receipt"
-        component={ReceiptScreen}
-        options={{
-          title: 'Receipt',
-          headerBackVisible: false,
-          gestureEnabled: false,
-        }}
-      />
-      <SignedInStack.Screen
-        name="Chat"
-        component={ChatScreen}
-        options={({ route }) => ({ title: route.params.title })}
-      />
-      <SignedInStack.Screen
-        name="Messages"
-        component={InboxScreen}
-        options={{ title: 'Messages' }}
-      />
-      <SignedInStack.Screen
-        name="DirectChat"
-        component={DirectChatScreen}
-        options={({ route }) => ({ title: route.params.name })}
-      />
-      <SignedInStack.Screen
-        name="YourTrip"
-        component={YourTripScreen}
-        options={({ route }) => ({ title: route.params.title })}
-      />
-      {role === 'organiser' ? (
-        <>
-          <SignedInStack.Screen
-            name="ManageTrip"
-            component={ManageTripScreen}
-            options={({ route }) => ({ title: route.params.title })}
-          />
-          <SignedInStack.Screen
-            name="TripChats"
-            component={TripChatsScreen}
-            options={{ title: 'Trip chats' }}
-          />
-          <SignedInStack.Screen
-            name="TripForm"
-            component={TripFormScreen}
-            options={{ title: 'Create a trip' }}
-          />
-          <SignedInStack.Screen
-            name="EditTrip"
-            component={EditTripScreen}
-            options={{ title: 'Edit trip' }}
-          />
-        </>
-      ) : null}
-    </SignedInStack.Navigator>
+    <View style={styles.fill}>
+      <SignedInStack.Navigator screenOptions={stackHeader}>
+        <SignedInStack.Screen
+          name="Tabs"
+          component={role === 'organiser' ? OrganiserTabs : RiderTabs}
+          options={{ headerShown: false }}
+        />
+        <SignedInStack.Screen
+          name="EditProfile"
+          component={ProfileFormScreen}
+          options={{ title: 'Edit profile' }}
+        />
+        <SignedInStack.Screen
+          name="TripDetails"
+          component={TripDetailsScreen}
+          options={{ headerShown: false }}
+        />
+        <SignedInStack.Screen
+          name="Payment"
+          component={PaymentScreen}
+          options={{ title: 'Confirm and pay' }}
+        />
+        <SignedInStack.Screen
+          name="Receipt"
+          component={ReceiptScreen}
+          options={{
+            title: 'Receipt',
+            headerBackVisible: false,
+            gestureEnabled: false,
+          }}
+        />
+        <SignedInStack.Screen
+          name="Chat"
+          component={ChatScreen}
+          options={({ route }) => ({ title: route.params.title })}
+        />
+        <SignedInStack.Screen
+          name="Messages"
+          component={InboxScreen}
+          options={{ title: 'Messages' }}
+        />
+        <SignedInStack.Screen
+          name="DirectChat"
+          component={DirectChatScreen}
+          options={({ route }) => ({ title: route.params.name })}
+        />
+        <SignedInStack.Screen
+          name="YourTrip"
+          component={YourTripScreen}
+          options={({ route }) => ({ title: route.params.title })}
+        />
+        {role === 'organiser' ? (
+          <>
+            <SignedInStack.Screen
+              name="ManageTrip"
+              component={ManageTripScreen}
+              options={({ route }) => ({ title: route.params.title })}
+            />
+            <SignedInStack.Screen
+              name="TripChats"
+              component={TripChatsScreen}
+              options={{ title: 'Trip chats' }}
+            />
+            <SignedInStack.Screen
+              name="TripForm"
+              component={TripFormScreen}
+              options={{ title: 'Create a trip' }}
+            />
+            <SignedInStack.Screen
+              name="EditTrip"
+              component={EditTripScreen}
+              options={{ title: 'Edit trip' }}
+            />
+          </>
+        ) : null}
+      </SignedInStack.Navigator>
+      <PushNotifications userId={userId} />
+    </View>
   );
 }
 
@@ -232,7 +243,7 @@ function SignedIn({ userId }: { userId: string }) {
       </SetupStack.Navigator>
     );
   }
-  return <SignedInApp role={profile.role} />;
+  return <SignedInApp role={profile.role} userId={userId} />;
 }
 
 export function RootNavigator() {
@@ -261,6 +272,7 @@ export function RootNavigator() {
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   center: {
     flex: 1,
     alignItems: 'center',

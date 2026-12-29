@@ -476,7 +476,8 @@
 
   // Razorpay calls the webhook without a Supabase sign-in; it checks Razorpay's signature instead.
   "functions": {
-    "razorpay-webhook": { "verify_jwt": false }
+    "razorpay-webhook": { "verify_jwt": false },
+    "send-push": { "verify_jwt": false }
   },
 
   "analytics": {

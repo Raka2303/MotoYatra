@@ -125,3 +125,9 @@ from public.trips t,
   (values ('00000000-0000-0000-0000-0000000000b3'::uuid), ('00000000-0000-0000-0000-0000000000b5'::uuid)) as r (rider_id)
 where t.title = 'Spiti Winter Run'
 on conflict (trip_id, rider_id) do nothing;
+
+-- Push notifications: the database pings send-push through the local API
+-- gateway (container names come from project_id in config.jsonc). The sample
+-- data above queued a few notifications; drop them so nobody gets old news.
+update public.push_settings set function_url = 'http://supabase_kong_motoyatra:8000/functions/v1/send-push';
+delete from public.notifications;
