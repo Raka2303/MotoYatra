@@ -141,6 +141,8 @@ How it works:
 - Each new row pings the `send-push` Edge Function (through `pg_net`), which sends it to every phone in `device_tokens` and drops tokens Firebase says are dead. A `pg_cron` job pings it every minute as a safety net and queues the pay-soon reminders every 10 minutes.
 - The app asks for permission after sign-in, registers the phone with `register_device_token()`, and removes it on log out. While the app is open, notifications show as a banner at the top (not for the chat already on screen). Tapping one opens Manage trip, Payment, Your trip or the chat.
 
+- **Profile → Notifications** lets each person mute trip updates, payment reminders, announcements, group chat or private messages (`notification_prefs`, everything on by default). A muted notification is dropped before it is queued, and the app still shows messages and unread badges. The screen warns when the phone itself blocks notifications, with a button to its settings.
+
 **Run it locally:** `npm run functions` as for payments. Without `FIREBASE_SERVICE_ACCOUNT` in `supabase/functions/.env`, `send-push` only logs each notification (`[push simulated]`), so you can check the triggers without Firebase.
 
 **Real notifications on a phone (Android first):**

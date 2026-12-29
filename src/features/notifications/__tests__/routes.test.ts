@@ -62,6 +62,18 @@ describe('screenForNotification', () => {
     });
   });
 
+  it('opens announcements in the group chat', () => {
+    expect(
+      screenForNotification({ type: 'announcement', ...trip }, rider)?.name,
+    ).toBe('Chat');
+    expect(
+      isViewing(
+        { type: 'announcement', tripId: 't1' },
+        { name: 'Chat', params: { tripId: 't1' } },
+      ),
+    ).toBe(true);
+  });
+
   it('ignores unknown or incomplete notifications', () => {
     expect(screenForNotification({ type: 'something_new' }, rider)).toBeNull();
     expect(screenForNotification({ type: 'group_message' }, rider)).toBeNull();

@@ -5,6 +5,7 @@ import {
   getInitialNotification,
   getMessaging,
   getToken,
+  hasPermission,
   onMessage,
   onNotificationOpenedApp,
   onTokenRefresh,
@@ -68,6 +69,27 @@ export const push = {
       return result === PermissionsAndroid.RESULTS.GRANTED;
     }
     const status = await requestPermission(m);
+    return (
+      status === AuthorizationStatus.AUTHORIZED ||
+      status === AuthorizationStatus.PROVISIONAL
+    );
+  },
+
+  /** Whether this phone currently lets the app show notifications. */
+  async hasPermission(): Promise<boolean> {
+    const m = messaging();
+    if (!m) {
+      return false;
+    }
+    if (Platform.OS === 'android') {
+      if (Number(Platform.Version) < 33) {
+        return true;
+      }
+      return PermissionsAndroid.check(
+        PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+      );
+    }
+    const status = await hasPermission(m);
     return (
       status === AuthorizationStatus.AUTHORIZED ||
       status === AuthorizationStatus.PROVISIONAL

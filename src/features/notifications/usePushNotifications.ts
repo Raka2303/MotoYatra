@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { navigationRef } from '@/navigation/navigationRef';
 import { useAppDispatch } from '@/store';
 import { api } from '@/store/api';
@@ -37,13 +38,20 @@ function openWhenReady(data: PushData, tries = 20) {
  */
 export function usePushNotifications(userId: string) {
   const dispatch = useAppDispatch();
-  const [register] = useRegisterDeviceTokenMutation();
+  const [registerToken] = useRegisterDeviceTokenMutation();
+  const registered = useRef<string | null>(null);
 
   useEffect(() => {
     if (!push.isAvailable()) {
       return;
     }
     let active = true;
+    const register = (token: string) => {
+      if (token !== registered.current) {
+        registered.current = token;
+        registerToken(token);
+      }
+    };
     (async () => {
       if (!(await push.requestPermission()) || !active) {
         return;
@@ -66,6 +74,21 @@ export function usePushNotifications(userId: string) {
       }),
       push.onOpened(message => openWhenReady(message.data)),
     ];
+    // Back from the phone's settings with notifications now allowed: register.
+    const appState = AppState.addEventListener('change', state => {
+      if (state !== 'active') {
+        return;
+      }
+      push
+        .hasPermission()
+        .then(allowed => (allowed ? push.getToken() : null))
+        .then(token => {
+          if (token && active) {
+            register(token);
+          }
+        })
+        .catch(() => {});
+    });
     push
       .initialMessage()
       .then(message => {
@@ -78,6 +101,7 @@ export function usePushNotifications(userId: string) {
     return () => {
       active = false;
       stop.forEach(unsubscribe => unsubscribe());
+      appState.remove();
     };
-  }, [userId, dispatch, register]);
+  }, [userId, dispatch, registerToken]);
 }

@@ -454,4 +454,29 @@ select pg_temp.check((select count(*) from public.claim_notifications(1000)) >= 
 select pg_temp.check((select count(*) from public.claim_notifications(1000)) = 0, 'push: claimed rows are not sent twice');
 reset role;
 
+-- Notification settings
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into public.notification_prefs (group_messages) values (false);
+select pg_temp.check((select count(*) from public.notification_prefs) = 1, 'prefs: rider saves own settings');
+do $$ begin
+  insert into public.notification_prefs (profile_id) values ('00000000-0000-0000-0000-00000000000c');
+  raise exception 'FAILED: saved settings for someone else';
+exception when insufficient_privilege then raise notice 'ok - prefs: nobody can save someone else''s settings';
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select pg_temp.check((select count(*) from public.notification_prefs) = 0, 'prefs: nobody sees someone else''s settings');
+reset role;
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into public.messages (trip_id, body) values ('10000000-0000-0000-0000-000000000001', 'Muted chat check');
+insert into public.messages (trip_id, body, kind) values ('10000000-0000-0000-0000-000000000001', 'Rain gear needed', 'announcement');
+reset role;
+select pg_temp.check(not exists (select 1 from public.notifications
+  where recipient_id = '00000000-0000-0000-0000-00000000000b' and body like '%Muted chat check'),
+  'prefs: muted group chat sends no push');
+select pg_temp.check(exists (select 1 from public.notifications
+  where recipient_id = '00000000-0000-0000-0000-00000000000b' and type = 'announcement' and body = 'Rain gear needed'),
+  'prefs: announcements still arrive, with their own type');
+
 rollback;

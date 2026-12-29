@@ -49,6 +49,7 @@ export function screenForNotification(
     case 'refund':
       return yourTrip();
     case 'group_message':
+    case 'announcement':
       return tripId ? { name: 'Chat', params: { tripId, title } } : null;
     case 'direct_message':
     case 'chat_request':
@@ -77,7 +78,7 @@ export function isViewing(
     return false;
   }
   const params = (route.params ?? {}) as Record<string, unknown>;
-  if (data.type === 'group_message') {
+  if (data.type === 'group_message' || data.type === 'announcement') {
     return route.name === 'Chat' && params.tripId === data.tripId;
   }
   if (['direct_message', 'chat_request', 'chat_accepted'].includes(data.type)) {
@@ -102,6 +103,7 @@ export function staleTags(data: PushData): Tags {
     case 'payment_reminder':
       return ['MyTrips', 'Registration', 'Payment', 'Trip', 'PrivateDetails'];
     case 'group_message':
+    case 'announcement':
       return ['Unread'];
     case 'direct_message':
     case 'chat_request':

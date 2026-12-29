@@ -11,6 +11,7 @@ import { OtpScreen } from '@/features/auth/OtpScreen';
 import { PhoneScreen } from '@/features/auth/PhoneScreen';
 import { ChatScreen } from '@/features/chat/ChatScreen';
 import { InAppBanner } from '@/features/notifications/InAppBanner';
+import { NotificationSettingsScreen } from '@/features/notifications/NotificationSettingsScreen';
 import { usePushNotifications } from '@/features/notifications/usePushNotifications';
 import { DirectChatScreen } from '@/features/messages/DirectChatScreen';
 import { InboxScreen } from '@/features/messages/InboxScreen';
@@ -176,6 +177,11 @@ function SignedInApp({ role, userId }: { role: UserRole; userId: string }) {
           name="DirectChat"
           component={DirectChatScreen}
           options={({ route }) => ({ title: route.params.name })}
+        />
+        <SignedInStack.Screen
+          name="NotificationSettings"
+          component={NotificationSettingsScreen}
+          options={{ title: 'Notifications' }}
         />
         <SignedInStack.Screen
           name="YourTrip"

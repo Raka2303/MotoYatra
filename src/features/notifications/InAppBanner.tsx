@@ -13,6 +13,8 @@ function iconFor(type: string | undefined): IconName {
   switch (type) {
     case 'group_message':
       return 'chat';
+    case 'announcement':
+      return 'megaphone';
     case 'direct_message':
     case 'chat_request':
     case 'chat_accepted':
