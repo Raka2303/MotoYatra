@@ -62,6 +62,7 @@ export const api = createApi({
     'Inbox',
     'Direct',
     'TripRiders',
+    'NotificationPrefs',
   ],
   endpoints: () => ({}),
 });

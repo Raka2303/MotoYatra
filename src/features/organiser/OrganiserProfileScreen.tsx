@@ -123,6 +123,10 @@ export function OrganiserProfileScreen() {
           onPress={() => navigation.navigate('EditProfile')}
         />
         <Row
+          label="Notifications"
+          onPress={() => navigation.navigate('NotificationSettings')}
+        />
+        <Row
           label="Switch to rider mode"
           status={switchMode.isLoading ? 'Switching…' : undefined}
           tone={colors.primaryDark}

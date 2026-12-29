@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { listenToAuth } from '@/features/auth/authSlice';
+import { navigationRef } from '@/navigation/navigationRef';
 import { RootNavigator } from '@/navigation/RootNavigator';
 import { store } from '@/store';
 
@@ -18,7 +19,7 @@ export default function App() {
     <Provider store={store}>
       <SafeAreaProvider>
         <StatusBar barStyle="dark-content" />
-        <NavigationContainer linking={linking}>
+        <NavigationContainer ref={navigationRef} linking={linking}>
           <RootNavigator />
         </NavigationContainer>
       </SafeAreaProvider>

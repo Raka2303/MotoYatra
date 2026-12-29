@@ -1,6 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { useDispatch, useSelector } from 'react-redux';
 import { authReducer } from '@/features/auth/authSlice';
+import { notificationsReducer } from '@/features/notifications/notificationsSlice';
 import { api } from './api';
 
 // Redux Toolkit holds app state (who is signed in), and RTK Query (`api`)
@@ -8,6 +9,7 @@ import { api } from './api';
 export const store = configureStore({
   reducer: {
     auth: authReducer,
+    notifications: notificationsReducer,
     [api.reducerPath]: api.reducer,
   },
   middleware: getDefaultMiddleware =>

@@ -95,5 +95,9 @@
 		<string>SpaceGrotesk-Bold.ttf</string>
 		<string>SpaceGrotesk-Medium.ttf</string>
 	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 </dict>
 </plist>

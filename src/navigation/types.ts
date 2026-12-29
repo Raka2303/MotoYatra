@@ -39,4 +39,6 @@ export type SignedInStackParamList = {
    * going, with message requests. Opened from Discover and My trips.
    */
   YourTrip: { tripId: string; title: string };
+  /** Profile → Notifications: what to get on this phone. */
+  NotificationSettings: undefined;
 };

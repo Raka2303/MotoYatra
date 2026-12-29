@@ -2,6 +2,13 @@ apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
+// Push notifications: Firebase reads android/app/google-services.json (from the
+// Firebase console, git-ignored). Without it the app still builds and runs,
+// just without push.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+}
+
 // Reads .env.dev / .env.prod via react-native-config. Pick the file with ENVFILE,
 // e.g. ENVFILE=.env.prod ./gradlew assembleRelease (defaults to .env).
 project.ext.envConfigFiles = [

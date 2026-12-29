@@ -32,3 +32,18 @@ jest.mock('react-native-razorpay', () => ({
   __esModule: true,
   default: { open: jest.fn() },
 }));
+
+// Firebase isn't configured in tests: push is unavailable unless a test mocks it.
+jest.mock('@react-native-firebase/app', () => ({ getApps: () => [] }));
+jest.mock('@react-native-firebase/messaging', () => ({
+  AuthorizationStatus: { AUTHORIZED: 1, PROVISIONAL: 2 },
+  getMessaging: jest.fn(),
+  getToken: jest.fn(),
+  deleteToken: jest.fn(),
+  onMessage: jest.fn(() => () => {}),
+  onNotificationOpenedApp: jest.fn(() => () => {}),
+  onTokenRefresh: jest.fn(() => () => {}),
+  getInitialNotification: jest.fn(async () => null),
+  requestPermission: jest.fn(),
+  setBackgroundMessageHandler: jest.fn(),
+}));

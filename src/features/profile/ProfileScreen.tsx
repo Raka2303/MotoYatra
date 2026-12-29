@@ -111,6 +111,10 @@ export function ProfileScreen() {
         />
         <Row label="Edit profile" onPress={editProfile} />
         <Row
+          label="Notifications"
+          onPress={() => navigation.navigate('NotificationSettings')}
+        />
+        <Row
           label="Switch to organiser mode"
           status={switchMode.isLoading ? 'Switching…' : undefined}
           tone={colors.primaryDark}

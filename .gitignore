@@ -78,3 +78,8 @@ yarn-error.log
 .env
 .env.*
 !.env.example
+
+# Firebase app config (download from the Firebase console). Kept out of git so
+# each developer uses their own Firebase project.
+android/app/google-services.json
+ios/MotoYatra/GoogleService-Info.plist
