@@ -92,7 +92,7 @@ export function InAppBanner() {
         testID="in-app-banner"
       >
         <View style={styles.icon}>
-          <Icon name={iconFor(banner.data.type)} color={colors.primary} />
+          <Icon name={iconFor(banner.data.type)} color={colors.primaryText} />
         </View>
         <View style={styles.text}>
           <Text style={styles.title} numberOfLines={1}>
@@ -132,32 +132,35 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 12,
     borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.primary,
+    backgroundColor: colors.primary,
     shadowColor: '#16181D',
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.25,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  pressed: { opacity: 0.9 },
+  pressed: { backgroundColor: colors.primaryDark },
   icon: {
     width: 36,
     height: 36,
     borderRadius: radius.pill,
-    backgroundColor: colors.primaryTint,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   text: { flex: 1 },
-  title: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
+  title: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.primaryText,
+  },
   body: {
     fontFamily: fonts.regular,
     fontSize: 14,
-    color: colors.textMuted,
+    color: colors.primaryText,
+    opacity: 0.9,
     marginTop: 2,
   },
   close: { padding: 4 },
-  closeText: { fontSize: 14, color: colors.textMuted },
+  closeText: { fontSize: 14, color: colors.primaryText },
 });
